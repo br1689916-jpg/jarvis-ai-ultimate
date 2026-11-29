@@ -1,0 +1,20 @@
+JARVIS AI - TERMUX BUILD
+
+1) ZIP ko extract karke project folder me aayein.
+2) Termux me:
+   pkg update && pkg upgrade -y
+   pkg install openjdk-17 gradle unzip -y
+3) Check:
+   java -version
+   gradle --version
+4) Project folder me:
+   gradle wrapper --gradle-version 8.9
+   ./gradlew :app:assembleDebug
+
+Zaroori:
+- Android SDK Platform 35 aur Build Tools 35.x chahiye.
+- Termux ARM environment me Android SDK/AAPT2 fail ho sakta hai. Ye app code ki error nahi, host-tool compatibility ho sakti hai.
+- Aise me GitHub Actions workflow use karein; APK Actions artifact me milega.
+- Is ZIP ko Android SDK ke against yahan compile/test nahi kiya gaya. Pehle build par error aaye to poora error text bhejein.
+
+Cloud build (recommended if Android SDK does not work on ARM Termux): upload this project to a GitHub repository, open Actions, select 'Build JARVIS Android APK', tap Run workflow, then download the 'JARVIS-AI-debug-APK' artifact after the run completes. ADB is optional and is not needed to create the APK.
