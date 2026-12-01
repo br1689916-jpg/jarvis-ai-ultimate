@@ -1,6 +1,10 @@
 package com.jarvisai.assistant
 
 import android.os.Bundle
+import android.Manifest
+import android.os.Build
+import android.content.pm.PackageManager
+import android.provider.Settings
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
@@ -127,6 +131,12 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             wakeWordEnabled = false
             status = "WAKE WORD STOPPED"
         } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                status = "ALLOW DISPLAY OVER OTHER APPS, THEN TAP START AGAIN"
+                val overlayIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                context.startActivity(overlayIntent)
+                return
+            }
             val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.POST_NOTIFICATIONS)
             wakeWordPermission.launch(permissions.toTypedArray())
@@ -473,11 +483,20 @@ private fun SettingsScreen(
     apiKey: String, setApiKey: (String) -> Unit,
     model: String, setModel: (String) -> Unit,
     endpoint: String, setEndpoint: (String) -> Unit,
-    testResult: String, onTest: () -> Unit, busy: Boolean
+    testResult: String, wakeWordEnabled: Boolean, onWakeWordToggle: () -> Unit,
+    onTest: () -> Unit, busy: Boolean
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("AI CONFIGURATION", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         SettingsPanel(provider, setProvider, apiKey, setApiKey, model, setModel, endpoint, setEndpoint, testResult, onTest, busy)
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("HEY JARVIS • HOME SCREEN MODE", color = Cyan, fontWeight = FontWeight.Bold)
+            Text("Say Hey Jarvis from your Home Screen. A floating assistant panel will listen and speak the AI reply.", color = WhiteBlue, fontSize = 12.sp)
+            Button(onClick = onWakeWordToggle, modifier = Modifier.fillMaxWidth()) {
+                Text(if (wakeWordEnabled) "STOP BACKGROUND LISTENING" else "ENABLE HEY JARVIS")
+            }
+            Text("Requires microphone and Display over other apps permission. Android shows a listening notification.", color = Muted, fontSize = 10.sp)
+        }
     }
 }
 
