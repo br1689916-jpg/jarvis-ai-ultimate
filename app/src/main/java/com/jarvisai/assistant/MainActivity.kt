@@ -249,9 +249,9 @@ private fun HomeScreen(
 
         SectionCard(title = "PERFORMANCE", icon = Icons.Default.Speed) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricTile("CPU", "—")
-                MetricTile("MEMORY", "—")
-                MetricTile("STORAGE", "—")
+                MetricTile("CPU", "—", Modifier.weight(1f))
+                MetricTile("MEMORY", "—", Modifier.weight(1f))
+                MetricTile("STORAGE", "—", Modifier.weight(1f))
             }
             Text("Live device metrics will be connected in a later update.", color = Muted, fontSize = 10.sp)
         }
@@ -354,9 +354,9 @@ private fun StatusRow(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 }
 
 @Composable
-private fun MetricTile(label: String, value: String) {
+private fun MetricTile(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
-        Modifier.weight(1f).background(Navy, RoundedCornerShape(10.dp)).border(1.dp, Line, RoundedCornerShape(10.dp)).padding(vertical = 10.dp),
+        modifier.background(Navy, RoundedCornerShape(10.dp)).border(1.dp, Line, RoundedCornerShape(10.dp)).padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(label, color = Muted, fontSize = 9.sp)
