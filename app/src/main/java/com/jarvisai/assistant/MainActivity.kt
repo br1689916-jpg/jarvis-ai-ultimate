@@ -86,6 +86,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("SYSTEM ONLINE • READY") }
+    var testResult by remember { mutableStateOf("") }
     var activeTab by remember { mutableStateOf("Home") }
 
     val messages = remember {
@@ -138,10 +139,12 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             apiKey, { apiKey = it; store.put("apiKey", it) },
                             model, { model = it; store.put("model", it) },
                             endpoint, { endpoint = it; store.put("endpoint", it) },
+                            testResult = testResult,
                             onTest = {
                                 busy = true
                                 scope.launch {
                                     val result = withContext(Dispatchers.IO) { AiEngine.test(provider, apiKey, model, endpoint) }
+                                    testResult = result
                                     status = result
                                     busy = false
                                 }
@@ -424,11 +427,11 @@ private fun SettingsScreen(
     apiKey: String, setApiKey: (String) -> Unit,
     model: String, setModel: (String) -> Unit,
     endpoint: String, setEndpoint: (String) -> Unit,
-    onTest: () -> Unit, busy: Boolean
+    testResult: String, onTest: () -> Unit, busy: Boolean
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("AI CONFIGURATION", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        SettingsPanel(provider, setProvider, apiKey, setApiKey, model, setModel, endpoint, setEndpoint, onTest, busy)
+        SettingsPanel(provider, setProvider, apiKey, setApiKey, model, setModel, endpoint, setEndpoint, testResult, onTest, busy)
     }
 }
 
@@ -438,7 +441,7 @@ private fun SettingsPanel(
     apiKey: String, setApiKey: (String) -> Unit,
     model: String, setModel: (String) -> Unit,
     endpoint: String, setEndpoint: (String) -> Unit,
-    onTest: () -> Unit, busy: Boolean
+    testResult: String, onTest: () -> Unit, busy: Boolean
 ) {
     Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("AI PROVIDER SETTINGS", color = Cyan, fontWeight = FontWeight.Bold)
@@ -456,6 +459,9 @@ private fun SettingsPanel(
         OutlinedTextField(value = endpoint, onValueChange = setEndpoint, modifier = Modifier.fillMaxWidth(), label = { Text("Custom API URL (optional)") }, singleLine = true)
         Button(onClick = onTest, enabled = !busy && apiKey.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
             Text(if (busy) "Testing..." else "TEST API CONNECTION")
+        }
+        if (testResult.isNotBlank()) {
+            Text(testResult, color = if (testResult.startsWith("CONNECTION SUCCESS")) Green else Color(0xFFFF6B7A), fontSize = 12.sp)
         }
         Text("API key आपके डिवाइस पर सेव रहती है।", color = Muted, fontSize = 11.sp)
     }
