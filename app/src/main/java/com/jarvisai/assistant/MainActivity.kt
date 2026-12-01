@@ -501,5 +501,142 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                     // QUICK ACTIONS
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
-                 
+                            .fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = message,
+                            onValueChange = { message = it },
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text("JARVIS से बात करें...") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(24.dp)
+                        )
+                        IconButton(onClick = { startListening() }) {
+                            Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Cyan)
+                        }
+                        IconButton(
+                            enabled = !busy && message.isNotBlank(),
+                            onClick = {
+                                val prompt = message.trim()
+                                message = ""
+                                messages.add(ChatLine("YOU", prompt))
+                                busy = true
+                                status = "JARVIS THINKING..."
+                                scope.launch {
+                                    val answer = withContext(Dispatchers.IO) {
+                                        AiEngine.chat(
+                                            provider, apiKey, model, endpoint,
+                                            messages.dropLast(1).takeLast(12), prompt
+                                        )
+                                    }
+                                    messages.add(ChatLine("JARVIS", answer))
+                                    if (!answer.startsWith("ERROR:")) speak(answer)
+                                    status = if (answer.startsWith("ERROR:")) "CHECK API SETTINGS" else "SYSTEM ONLINE • READY"
+                                    busy = false
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.Send, contentDescription = "Send", tint = Cyan)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "JARVIS AI • API KEY STAYS ON THIS DEVICE",
+                    color = Color.Gray,
+                    fontSize = 9.sp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPanel(
+    provider: String, setProvider: (String) -> Unit,
+    apiKey: String, setApiKey: (String) -> Unit,
+    model: String, setModel: (String) -> Unit,
+    endpoint: String, setEndpoint: (String) -> Unit,
+    onTest: () -> Unit, busy: Boolean
+) {
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("AI PROVIDER SETTINGS", color = Cyan, fontWeight = FontWeight.Bold)
+        var expanded by remember { mutableStateOf(false) }
+        Box {
+            OutlinedButton(
+                onClick = { expanded = true },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Provider: $provider") }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false }
+            ) {
+                listOf(
+                    "Gemini", "OpenAI", "Claude", "Groq",
+                    "OpenRouter", "DeepSeek", "Custom OpenAI-compatible"
+                ).forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = {
+                            setProvider(option)
+                            setModel(defaultModel(option))
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+        OutlinedTextField(
+            value = apiKey,
+            onValueChange = setApiKey,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("API Key") },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = model,
+            onValueChange = setModel,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Model ID") },
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = endpoint,
+            onValueChange = setEndpoint,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Custom API URL (optional)") },
+            singleLine = true
+        )
+        Button(
+            onClick = onTest,
+            enabled = !busy && apiKey.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (busy) "Testing..." else "TEST API CONNECTION")
+        }
+        Text(
+            "Gemini, OpenAI, Claude और compatible providers के लिए अलग request format इस्तेमाल होता है।",
+            color = Muted,
+            fontSize = 11.sp
+        )
+    }
+}
+
+private fun defaultModel(provider: String): String = when (provider) {
+    "Gemini" -> "gemini-2.0-flash"
+    "OpenAI" -> "gpt-4o-mini"
+    "Claude" -> "claude-3-5-haiku-latest"
+    "Groq" -> "llama-3.3-70b-versatile"
+    "OpenRouter" -> "openai/gpt-4o-mini"
+    "DeepSeek" -> "deepseek-chat"
+    else -> "your-model-name"
+}
+
+data class ChatLine(val who: String, val text: String)
