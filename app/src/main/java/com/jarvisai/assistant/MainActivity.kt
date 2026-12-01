@@ -186,6 +186,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             model, { model = it; store.put("model", it) },
                             endpoint, { endpoint = it; store.put("endpoint", it) },
                             testResult = testResult,
+                            wakeWordEnabled = wakeWordEnabled,
+                            onWakeWordToggle = { toggleWakeWord() },
                             onTest = {
                                 busy = true
                                 scope.launch {
