@@ -60,10 +60,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this) { }
+        tts = TextToSpeech(this) { result ->
+            if (result == TextToSpeech.SUCCESS) {
+                // Lower pitch and slightly slower rate for a deeper, boy-like JARVIS voice.
+                tts.setLanguage(Locale("hi", "IN"))
+                tts.setPitch(0.82f)
+                tts.setSpeechRate(0.92f)
+            }
+        }
         val store = SecureStore(this)
         setContent {
             JarvisApp(store = store, speak = { text ->
+                tts.setPitch(0.82f)
+                tts.setSpeechRate(0.92f)
                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
             })
         }
