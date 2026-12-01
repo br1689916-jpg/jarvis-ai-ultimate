@@ -81,7 +81,13 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     val context = LocalContext.current
     var provider by remember { mutableStateOf(store.get("provider", "Gemini")) }
     var apiKey by remember { mutableStateOf(store.get("apiKey", "")) }
-    var model by remember { mutableStateOf(store.get("model", "gemini-2.0-flash")) }
+    var model by remember {
+        mutableStateOf(
+            store.get("model", defaultModel(provider)).let {
+                if (provider == "Groq" && it == "llama-3.3-70b-versatile") "openai/gpt-oss-120b" else it
+            }
+        )
+    }
     var endpoint by remember { mutableStateOf(store.get("endpoint", "")) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -524,7 +530,7 @@ private fun defaultModel(provider: String): String = when (provider) {
     "Gemini" -> "gemini-2.0-flash"
     "OpenAI" -> "gpt-4o-mini"
     "Claude" -> "claude-3-5-haiku-latest"
-    "Groq" -> "llama-3.3-70b-versatile"
+    "Groq" -> "openai/gpt-oss-120b"
     "OpenRouter" -> "openai/gpt-4o-mini"
     "DeepSeek" -> "deepseek-chat"
     else -> "your-model-name"
