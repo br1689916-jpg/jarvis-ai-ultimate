@@ -6,98 +6,271 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.openwakeword.OpenWakeWord
+import java.util.Locale
+import java.util.concurrent.Executors
 
 class WakeWordService : Service() {
     private var detector: OpenWakeWord? = null
+    private var recognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    private var overlay: View? = null
+    private var statusView: TextView? = null
+    private var windowManager: WindowManager? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
+        createChannel()
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        tts = TextToSpeech(this) { result ->
+            if (result == TextToSpeech.SUCCESS) {
+                tts?.language = Locale("hi", "IN")
+                tts?.setPitch(0.82f)
+                tts?.setSpeechRate(0.92f)
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+                    override fun onDone(utteranceId: String?) { main.postDelayed({ startDetector() }, 800) }
+                    override fun onError(utteranceId: String?) { main.post { startDetector() } }
+                })
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> {
-                stopDetector()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                return START_NOT_STICKY
-            }
-            ACTION_START, null -> startDetector()
+        if (intent?.action == ACTION_STOP) {
+            stopDetector()
+            stopRecognizer()
+            removeOverlay()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
         }
+        startDetector()
         return START_STICKY
     }
 
     private fun startDetector() {
         if (detector != null) return
-        val notification = buildNotification("Listening for Hey Jarvis")
-        if (Build.VERSION.SDK_INT >= 29) {
-            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification,
-                android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            updateNotification("Allow Display over other apps in JARVIS settings")
+            return
         }
         try {
+            val n = notification("Listening for Hey Jarvis")
+            if (Build.VERSION.SDK_INT >= 29) {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, n,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else startForeground(NOTIFICATION_ID, n)
+
             detector = OpenWakeWord.Builder(this)
                 .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
                 .setThreshold(0.5f)
                 .setDebounceMs(5000L)
                 .build()
             detector?.start {
-                val manager = getSystemService(NotificationManager::class.java)
-                manager.notify(NOTIFICATION_ID, buildNotification("HEY JARVIS detected • Tap to speak"))
+                stopDetector()
+                showOverlay("Hey! I'm listening…")
+                updateNotification("Hey Jarvis detected • Listening")
+                startCommandRecognition()
             }
-        } catch (error: Exception) {
-            Log.e(TAG, "Could not start wake-word detector", error)
+        } catch (e: Exception) {
+            Log.e(TAG, "Wake word startup failed", e)
             stopDetector()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            updateNotification("Wake word failed to start. Check microphone permission.")
         }
+    }
+
+    private fun showOverlay(message: String) {
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) return
+        if (overlay != null) { statusView?.text = message; return }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 14, 20, 14)
+            setBackgroundColor(Color.rgb(4, 22, 35))
+        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val title = TextView(this).apply { text = "◉  JARVIS AI"; textSize = 17f; setTextColor(Color.CYAN) }
+        val close = Button(this).apply { text = "X"; setOnClickListener { removeOverlay(); main.postDelayed({ startDetector() }, 500) } }
+        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(close)
+        statusView = TextView(this).apply { text = message; textSize = 14f; setTextColor(Color.WHITE); setPadding(0, 12, 0, 12) }
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val talk = Button(this).apply { text = "TALK"; setOnClickListener { startCommandRecognition() } }
+        val minimize = Button(this).apply {
+            text = "MINIMIZE"
+            setOnClickListener {
+                val hidden = statusView?.visibility == View.VISIBLE
+                statusView?.visibility = if (hidden) View.GONE else View.VISIBLE
+                talk.visibility = if (hidden) View.GONE else View.VISIBLE
+                text = if (hidden) "EXPAND" else "MINIMIZE"
+            }
+        }
+        controls.addView(talk, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(minimize, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(header)
+        root.addView(statusView)
+        root.addView(controls)
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.END; x = 16; y = 170 }
+
+        var x0 = 0; var y0 = 0; var rawX = 0f; var rawY = 0f
+        header.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> { x0 = params.x; y0 = params.y; rawX = event.rawX; rawY = event.rawY; true }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = x0 - (event.rawX - rawX).toInt()
+                    params.y = y0 + (event.rawY - rawY).toInt()
+                    try { windowManager?.updateViewLayout(root, params) } catch (_: Exception) {}
+                    true
+                }
+                else -> false
+            }
+        }
+        try { windowManager?.addView(root, params); overlay = root }
+        catch (e: Exception) { Log.e(TAG, "Could not show floating assistant", e) }
+    }
+
+    private fun startCommandRecognition() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            statusView?.text = "Speech recognition unavailable on this device."
+            main.postDelayed({ startDetector() }, 2500)
+            return
+        }
+        stopRecognizer()
+        statusView?.text = "Listening… बोलिए"
+        try {
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+                setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: android.os.Bundle?) { statusView?.text = "Listening… बोलिए" }
+                    override fun onBeginningOfSpeech() { statusView?.text = "I'm hearing you…" }
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() { statusView?.text = "Thinking…" }
+                    override fun onError(error: Int) {
+                        stopRecognizer()
+                        statusView?.text = "Couldn't hear that. Tap TALK to retry."
+                        main.postDelayed({ startDetector() }, 2500)
+                    }
+                    override fun onResults(results: android.os.Bundle?) {
+                        val query = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                        stopRecognizer()
+                        if (query.isBlank()) { statusView?.text = "No speech detected."; main.postDelayed({ startDetector() }, 1800); return }
+                        statusView?.text = "You: " + query + "\nThinking…"
+                        askAi(query)
+                    }
+                    override fun onPartialResults(partialResults: android.os.Bundle?) {}
+                    override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+                })
+                val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                }
+                startListening(speechIntent)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Speech recognition failed", e)
+            statusView?.text = "Voice input unavailable. Tap TALK to retry."
+            main.postDelayed({ startDetector() }, 2500)
+        }
+    }
+
+    private fun askAi(query: String) {
+        worker.execute {
+            val store = SecureStore(this)
+            val answer = AiEngine.chat(
+                store.get("provider", "Gemini"),
+                store.get("apiKey", ""),
+                store.get("model", "gemini-2.0-flash"),
+                store.get("endpoint", ""),
+                emptyList(), query
+            )
+            main.post {
+                statusView?.text = answer
+                if (answer.startsWith("ERROR:")) {
+                    tts?.speak("API settings check kijiye.", TextToSpeech.QUEUE_FLUSH, null, "jarvis-error")
+                    main.postDelayed({ startDetector() }, 2500)
+                } else {
+                    updateNotification("JARVIS is speaking")
+                    tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "jarvis-answer")
+                }
+            }
+        }
+    }
+
+    private fun stopRecognizer() {
+        try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) {}
+        recognizer = null
     }
 
     private fun stopDetector() {
-        try {
-            detector?.stop()
-            detector?.release()
-        } catch (error: Exception) {
-            Log.w(TAG, "Error stopping wake-word detector", error)
-        }
+        try { detector?.stop(); detector?.release() } catch (e: Exception) { Log.w(TAG, "Stop detector", e) }
         detector = null
     }
 
-    private fun buildNotification(message: String): Notification {
-        val openIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val pending = PendingIntent.getActivity(this, 0, openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("JARVIS AI")
-            .setContentText(message)
-            .setContentIntent(pending)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build()
+    private fun removeOverlay() {
+        try { overlay?.let { windowManager?.removeView(it) } } catch (_: Exception) {}
+        overlay = null
+        statusView = null
     }
 
-    private fun createNotificationChannel() {
+    private fun updateNotification(text: String) {
+        try { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text)) } catch (_: Exception) {}
+    }
+
+    private fun notification(text: String): Notification {
+        val open = Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP }
+        val pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("JARVIS AI").setContentText(text)
+            .setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW).build()
+    }
+
+    private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL_ID, "JARVIS Wake Word",
-                NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(CHANNEL_ID, "JARVIS Wake Word", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
     override fun onDestroy() {
         stopDetector()
+        stopRecognizer()
+        removeOverlay()
+        tts?.shutdown()
+        worker.shutdownNow()
         super.onDestroy()
     }
 
