@@ -30,5 +30,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.github.msnilsen:openwakeword-android:0.1.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
