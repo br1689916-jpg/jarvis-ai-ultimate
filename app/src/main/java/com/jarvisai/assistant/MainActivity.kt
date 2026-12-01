@@ -105,6 +105,33 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("SYSTEM ONLINE • READY") }
+    var wakeWordEnabled by remember { mutableStateOf(false) }
+    val wakeWordPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val micGranted = grants[Manifest.permission.RECORD_AUDIO] == true ||
+            androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (micGranted) {
+            val serviceIntent = Intent(context, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent) else context.startService(serviceIntent)
+            wakeWordEnabled = true
+            status = "HEY JARVIS LISTENING IN BACKGROUND"
+        } else {
+            wakeWordEnabled = false
+            status = "MICROPHONE PERMISSION REQUIRED"
+        }
+    }
+    fun toggleWakeWord() {
+        if (wakeWordEnabled) {
+            context.startService(Intent(context, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
+            wakeWordEnabled = false
+            status = "WAKE WORD STOPPED"
+        } else {
+            val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+            wakeWordPermission.launch(permissions.toTypedArray())
+        }
+    }
     var testResult by remember { mutableStateOf("") }
     var activeTab by remember { mutableStateOf("Home") }
 
