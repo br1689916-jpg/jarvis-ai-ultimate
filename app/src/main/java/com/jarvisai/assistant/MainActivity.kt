@@ -15,6 +15,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,7 +33,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -208,7 +212,7 @@ private fun HeaderBar(onSettings: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CoreLogo()
+            Image(painter = painterResource(R.drawable.jarvis_logo), contentDescription = "JARVIS AI", modifier = Modifier.size(48.dp).clip(CircleShape).border(1.dp, Cyan, CircleShape), contentScale = ContentScale.Crop)
             Spacer(Modifier.width(10.dp))
             Column {
                 Text("JARVIS AI", color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
@@ -326,9 +330,7 @@ private fun CorePanel(busy: Boolean) {
         Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(184.dp).scale(pulse).border(1.dp, Cyan.copy(alpha = 0.45f), CircleShape))
             Box(Modifier.size(156.dp).border(1.dp, Blue, CircleShape).padding(9.dp).border(2.dp, Cyan, CircleShape).padding(12.dp).border(1.dp, Blue, CircleShape))
-            Box(Modifier.size(82.dp).background(Color(0xFF07304A), CircleShape).border(3.dp, Cyan, CircleShape), contentAlignment = Alignment.Center) {
-                Text("J", color = Cyan, fontSize = 40.sp, fontWeight = FontWeight.Black)
-            }
+            Image(painter = painterResource(R.drawable.jarvis_logo), contentDescription = "JARVIS AI Core", modifier = Modifier.size(126.dp).clip(CircleShape).border(2.dp, Cyan, CircleShape), contentScale = ContentScale.Crop)
         }
         Text(if (busy) "Thinking..." else "JARVIS READY", color = WhiteBlue, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
         Text(if (busy) "PROCESSING YOUR REQUEST" else "LISTENING • READY WHEN YOU ARE", color = Cyan, fontSize = 9.sp, letterSpacing = 1.sp)
