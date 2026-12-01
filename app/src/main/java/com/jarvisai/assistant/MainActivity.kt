@@ -1,46 +1,59 @@
-
 package com.jarvisai.assistant
 
 import android.os.Bundle
 import android.content.Intent
+import android.net.Uri
+import android.provider.CalendarContract
 import android.speech.tts.TextToSpeech
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-private val Navy = Color(0xFF020914)
-private val Panel = Color(0xFF071729)
-private val Cyan = Color(0xFF16DFFF)
-private val Blue = Color(0xFF287BFF)
-private val WhiteBlue = Color(0xFFE7F8FF)
-private val Muted = Color(0xFF91AFC8)
-private val Green = Color(0xFF00E6AE)
+private val Navy = Color(0xFF020810)
+private val Panel = Color(0xFF061522)
+private val Panel2 = Color(0xFF091D2D)
+private val Cyan = Color(0xFF12D9FF)
+private val Blue = Color(0xFF168BFF)
+private val WhiteBlue = Color(0xFFEAF8FF)
+private val Muted = Color(0xFF91AEC3)
+private val Green = Color(0xFF00E6B0)
+private val Line = Color(0xFF12364B)
 
 class MainActivity : ComponentActivity() {
     private lateinit var tts: TextToSpeech
@@ -49,14 +62,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this) { }
         val store = SecureStore(this)
-
         setContent {
-            JarvisApp(
-                store = store,
-                speak = { text ->
-                    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
-                }
-            )
+            JarvisApp(store = store, speak = { text ->
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+            })
         }
     }
 
@@ -69,488 +78,357 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     val scope = rememberCoroutineScope()
-
+    val context = LocalContext.current
     var provider by remember { mutableStateOf(store.get("provider", "Gemini")) }
     var apiKey by remember { mutableStateOf(store.get("apiKey", "")) }
     var model by remember { mutableStateOf(store.get("model", "gemini-2.0-flash")) }
     var endpoint by remember { mutableStateOf(store.get("endpoint", "")) }
-
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("SYSTEM ONLINE • READY") }
-    var showSettings by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf("Home") }
 
     val messages = remember {
-        mutableStateListOf(
-            ChatLine("JARVIS", "नमस्ते! मैं JARVIS हूँ। अपनी API key सेट करके मुझसे बात शुरू करें।")
-        )
+        mutableStateListOf(ChatLine("JARVIS", "नमस्ते! मैं JARVIS हूँ। अपनी API key सेट करके मुझसे बात शुरू करें।"))
     }
 
-    val speech = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val spoken = result.data
-            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            ?.firstOrNull()
-
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) message = spoken
     }
 
     fun startListening() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
             putExtra(RecognizerIntent.EXTRA_PROMPT, "JARVIS से बात करें")
         }
+        try { speech.launch(intent) } catch (_: Exception) { status = "SPEECH INPUT NOT AVAILABLE" }
+    }
 
-        try {
-            speech.launch(intent)
-        } catch (_: Exception) {
-            status = "SPEECH INPUT NOT AVAILABLE"
+    fun sendMessage() {
+        val prompt = message.trim()
+        if (prompt.isBlank() || busy) return
+        message = ""
+        messages.add(ChatLine("YOU", prompt))
+        busy = true
+        status = "JARVIS THINKING..."
+        scope.launch {
+            val answer = withContext(Dispatchers.IO) {
+                AiEngine.chat(provider, apiKey, model, endpoint, messages.dropLast(1).takeLast(12), prompt)
+            }
+            messages.add(ChatLine("JARVIS", answer))
+            if (!answer.startsWith("ERROR:")) speak(answer)
+            status = if (answer.startsWith("ERROR:")) "CHECK API SETTINGS" else "SYSTEM ONLINE • READY"
+            busy = false
         }
     }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Cyan,
-            background = Navy,
-            surface = Panel,
-            onPrimary = Navy,
-            onBackground = WhiteBlue,
-            onSurface = WhiteBlue
-        )
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Navy
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 15.dp, vertical = 12.dp)
-            ) {
-
-                // TOP HEADER
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text(
-                            "J.A.R.V.I.S",
-                            color = Cyan,
-                            fontSize = 27.sp,
-                            fontWeight = FontWeight.Black
-                        )
-                        Text(
-                            "PERSONAL AI ASSISTANT",
-                            color = Muted,
-                            fontSize = 10.sp,
-                            letterSpacing = 2.sp
-                        )
-                    }
-
-                    IconButton(onClick = {
-                        showSettings = !showSettings
-                    }) {
-                        Icon(
-                            Icons.Default.Settings,
-                            contentDescription = "Settings",
-                            tint = Cyan
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                if (showSettings) {
-
-                    Text(
-                        "AI CONFIGURATION",
-                        color = Cyan,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
-
-                    Spacer(Modifier.height(10.dp))
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        SettingsPanel(
-                            provider,
-                            {
-                                provider = it
-                                store.put("provider", it)
-                                model = defaultModel(it)
-                                store.put("model", model)
-                            },
-                            apiKey,
-                            {
-                                apiKey = it
-                                store.put("apiKey", it)
-                            },
-                            model,
-                            {
-                                model = it
-                                store.put("model", it)
-                            },
-                            endpoint,
-                            {
-                                endpoint = it
-                                store.put("endpoint", it)
-                            },
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = Cyan, secondary = Blue, background = Navy, surface = Panel,
+        onPrimary = Navy, onBackground = WhiteBlue, onSurface = WhiteBlue
+    )) {
+        Surface(Modifier.fillMaxSize(), color = Navy) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                HeaderBar(onSettings = { activeTab = "Settings" })
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (activeTab) {
+                        "Settings" -> SettingsScreen(
+                            provider, { provider = it; store.put("provider", it); model = defaultModel(it); store.put("model", model) },
+                            apiKey, { apiKey = it; store.put("apiKey", it) },
+                            model, { model = it; store.put("model", it) },
+                            endpoint, { endpoint = it; store.put("endpoint", it) },
                             onTest = {
                                 busy = true
-                                status = "TESTING CONNECTION..."
-
                                 scope.launch {
-                                    val result = withContext(Dispatchers.IO) {
-                                        AiEngine.test(provider, apiKey, model, endpoint)
-                                    }
+                                    val result = withContext(Dispatchers.IO) { AiEngine.test(provider, apiKey, model, endpoint) }
                                     status = result
                                     busy = false
                                 }
+                            }, busy
+                        )
+                        "Services" -> ServicesScreen(
+                            onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
+                            onCalendar = {
+                                try { context.startActivity(Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)) }
+                                catch (_: Exception) { status = "CALENDAR APP NOT AVAILABLE" }
                             },
-                            busy = busy
+                            onSettings = { activeTab = "Settings" }
                         )
-                    }
-
-                } else {
-
-                    // GREETING
-                    Column {
-                        Text(
-                            "Good Evening, Alex",
-                            color = WhiteBlue,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold
+                        "Analytics" -> AnalyticsScreen()
+                        "AI Tools" -> AiToolsScreen(onPrompt = { message = it; activeTab = "Home" })
+                        else -> HomeScreen(
+                            provider = provider, status = status, busy = busy, messages = messages,
+                            onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
+                            onCalendar = {
+                                try { context.startActivity(Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)) }
+                                catch (_: Exception) { status = "CALENDAR APP NOT AVAILABLE" }
+                            }
                         )
-                        Text(
-                            "How can I help you today?",
-                            color = Muted,
-                            fontSize = 13.sp
-                        )
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // SYSTEM STATUS
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = Panel,
-                        shape = RoundedCornerShape(16.dp),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp, Color(0xFF123B55)
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(13.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text(
-                                    "SYSTEM STATUS",
-                                    color = Cyan,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    "Core System  •  Optimal",
-                                    color = WhiteBlue,
-                                    fontSize = 12.sp
-                                )
-                                Text(
-                                    "AI Services  •  ${provider.uppercase()}",
-                                    color = Muted,
-                                    fontSize = 11.sp
-                                )
-                            }
-
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("● ONLINE", color = Green, fontSize = 11.sp)
-                                Text("● SECURE", color = Green, fontSize = 11.sp)
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // CENTRAL JARVIS CORE
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            "•  SYSTEM ONLINE  •",
-                            color = Cyan,
-                            fontSize = 11.sp,
-                            letterSpacing = 3.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-
-                        Spacer(Modifier.height(8.dp))
-
-                        Box(
-                            modifier = Modifier.size(190.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(188.dp)
-                                    .border(1.dp, Color(0x5535DDF5), CircleShape)
-                            )
-
-                            Box(
-                                Modifier
-                                    .size(158.dp)
-                                    .border(2.dp, Blue, CircleShape)
-                            )
-
-                            Box(
-                                Modifier
-                                    .size(128.dp)
-                                    .border(2.dp, Cyan, CircleShape)
-                            )
-
-                            Box(
-                                Modifier
-                                    .size(98.dp)
-                                    .border(3.dp, Color(0xFF168BFF), CircleShape)
-                                    .background(Color(0x3323CFFF), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(65.dp)
-                                        .background(
-                                            Cyan.copy(alpha = 0.15f),
-                                            CircleShape
-                                        )
-                                        .border(2.dp, Cyan, CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Default.GraphicEq,
-                                        contentDescription = "JARVIS Core",
-                                        tint = Cyan,
-                                        modifier = Modifier.size(40.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        Text(
-                            if (busy) "Thinking..." else "JARVIS READY",
-                            color = WhiteBlue,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-
-                        Text(
-                            status,
-                            color = Cyan,
-                            fontSize = 10.sp
-                        )
-
-                        Spacer(Modifier.height(10.dp))
-
-                        // VOICE CONTROLS
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedButton(onClick = { startListening() }) {
-                                Icon(
-                                    Icons.Default.Mic,
-                                    contentDescription = null
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text("VOICE")
-                            }
-
-                            Spacer(Modifier.width(12.dp))
-
-                            Button(
-                                onClick = { startListening() },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Cyan,
-                                    contentColor = Navy
-                                ),
-                                shape = CircleShape,
-                                modifier = Modifier.size(65.dp),
-                                contentPadding = PaddingValues(0.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.Mic,
-                                    contentDescription = "Speak",
-                                    modifier = Modifier.size(30.dp)
-                                )
-                            }
-
-                            Spacer(Modifier.width(12.dp))
-
-                            OutlinedButton(onClick = {
-                                status = "SYSTEM ONLINE • READY"
-                            }) {
-                                Icon(
-                                    Icons.Default.GraphicEq,
-                                    contentDescription = null
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text("AUDIO")
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // PERFORMANCE CARDS
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            "CPU" to "34%",
-                            "MEMORY" to "68%",
-                            "STORAGE" to "78%"
-                        ).forEach { item ->
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                color = Panel,
-                                shape = RoundedCornerShape(12.dp),
-                                border = androidx.compose.foundation.BorderStroke(
-                                    1.dp, Color(0xFF123B55)
-                                )
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        item.first,
-                                        color = Muted,
-                                        fontSize = 9.sp
-                                    )
-                                    Text(
-                                        item.second,
-                                        color = Cyan,
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // CHAT AREA
-                    Text(
-                        "JARVIS CONVERSATION",
-                        color = Cyan,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(vertical = 7.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(messages) { line ->
-                            Surface(
-                                color = if (line.who == "YOU") {
-                                    Color(0xFF102F50)
-                                } else {
-                                    Panel
-                                },
-                                shape = RoundedCornerShape(13.dp),
-                                border = androidx.compose.foundation.BorderStroke(
-                                    1.dp, Color(0xFF123B55)
-                                )
-                            ) {
-                                Column(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(11.dp)
-                                ) {
-                                    Text(
-                                        line.who,
-                                        color = Cyan,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(line.text, color = WhiteBlue, fontSize = 14.sp)
-                                }
-                            }
-                        }
-                    }
-
-                    // QUICK ACTIONS
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = message,
-                            onValueChange = { message = it },
-                            modifier = Modifier.weight(1f),
-                            placeholder = { Text("JARVIS से बात करें...") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(24.dp)
-                        )
-                        IconButton(onClick = { startListening() }) {
-                            Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Cyan)
-                        }
-                        IconButton(
-                            enabled = !busy && message.isNotBlank(),
-                            onClick = {
-                                val prompt = message.trim()
-                                message = ""
-                                messages.add(ChatLine("YOU", prompt))
-                                busy = true
-                                status = "JARVIS THINKING..."
-                                scope.launch {
-                                    val answer = withContext(Dispatchers.IO) {
-                                        AiEngine.chat(
-                                            provider, apiKey, model, endpoint,
-                                            messages.dropLast(1).takeLast(12), prompt
-                                        )
-                                    }
-                                    messages.add(ChatLine("JARVIS", answer))
-                                    if (!answer.startsWith("ERROR:")) speak(answer)
-                                    status = if (answer.startsWith("ERROR:")) "CHECK API SETTINGS" else "SYSTEM ONLINE • READY"
-                                    busy = false
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Default.Send, contentDescription = "Send", tint = Cyan)
-                        }
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                if (activeTab != "Settings") {
+                    ChatComposer(message, { message = it }, { startListening() }, { sendMessage() }, busy)
+                }
+                BottomNavigation(activeTab = activeTab, onSelect = { activeTab = it })
                 Text(
-                    "JARVIS AI • API KEY STAYS ON THIS DEVICE",
-                    color = Color.Gray,
-                    fontSize = 9.sp,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                    "JARVIS AI • YOUR PERSONAL ASSISTANT",
+                    color = Muted.copy(alpha = 0.65f), fontSize = 9.sp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 5.dp)
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun HeaderBar(onSettings: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CoreLogo()
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text("JARVIS AI", color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
+                Text("PERSONAL AI ASSISTANT", color = Muted, fontSize = 8.sp, letterSpacing = 1.4.sp)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onSettings) {
+                Icon(Icons.Default.Tune, contentDescription = "Settings", tint = Cyan)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(SimpleDateFormat("hh:mm", Locale.getDefault()).format(Date()), color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(SimpleDateFormat("EEE, dd MMM", Locale.getDefault()).format(Date()), color = Muted, fontSize = 9.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoreLogo() {
+    Box(Modifier.size(42.dp).border(2.dp, Cyan, CircleShape).padding(5.dp).border(1.dp, Blue, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(18.dp).background(Cyan.copy(alpha = 0.25f), CircleShape).border(1.dp, Cyan, CircleShape))
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    provider: String, status: String, busy: Boolean, messages: List<ChatLine>,
+    onYouTube: () -> Unit, onCalendar: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column {
+            Text("Good Evening, Bikram", color = WhiteBlue, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text("How can I help you today?", color = Muted, fontSize = 13.sp)
+        }
+        Row(
+            Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(30.dp)).border(1.dp, Line, RoundedCornerShape(30.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+        ) {
+            Box(Modifier.size(7.dp).background(Green, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(status, color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        }
+
+        CorePanel(busy = busy)
+
+        SectionCard(title = "SYSTEM STATUS", icon = Icons.Default.MonitorHeart) {
+            StatusRow(Icons.Default.Settings, "Core System", "Optimal")
+            StatusRow(Icons.Default.Wifi, "Network", "Connected")
+            StatusRow(Icons.Default.Cloud, "AI Services • $provider", if (busy) "Working" else "Online")
+            StatusRow(Icons.Default.Security, "Security", "On device")
+        }
+
+        SectionCard(title = "PERFORMANCE", icon = Icons.Default.Speed) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("CPU", "—")
+                MetricTile("MEMORY", "—")
+                MetricTile("STORAGE", "—")
+            }
+            Text("Live device metrics will be connected in a later update.", color = Muted, fontSize = 10.sp)
+        }
+
+        SectionCard(title = "TODAY'S OVERVIEW", icon = Icons.Default.CalendarMonth) {
+            Text(SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault()).format(Date()), color = WhiteBlue, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("Open your phone calendar to view today's events.", color = Muted, fontSize = 12.sp)
+            OutlinedButton(onClick = onCalendar, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Event, contentDescription = null, tint = Cyan)
+                Spacer(Modifier.width(8.dp))
+                Text("OPEN CALENDAR")
+            }
+        }
+
+        SectionCard(title = "AI INSIGHTS", icon = Icons.Default.Lightbulb) {
+            Text("Ask JARVIS to summarize your day, help with tasks, or write code.", color = WhiteBlue, fontSize = 13.sp)
+            Text("AI Provider: $provider", color = Cyan, fontSize = 11.sp)
+        }
+
+        SectionCard(title = "RECENT CONVERSATION", icon = Icons.Default.Forum) {
+            messages.takeLast(3).forEach { line ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Text(line.who, color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(line.text, color = WhiteBlue, fontSize = 12.sp)
+                }
+                Divider(color = Line)
+            }
+        }
+
+        Text("QUICK ACTIONS", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickAction("YouTube", Icons.Default.PlayCircle, onYouTube, Modifier.weight(1f))
+            QuickAction("Calendar", Icons.Default.CalendarMonth, onCalendar, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun CorePanel(busy: Boolean) {
+    val transition = rememberInfiniteTransition(label = "core")
+    val pulse by transition.animateFloat(
+        initialValue = 0.94f, targetValue = 1.05f,
+        animationSpec = infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "pulse"
+    )
+    Column(
+        Modifier.fillMaxWidth().background(
+            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF061B2A), Navy)),
+            RoundedCornerShape(22.dp)
+        ).border(1.dp, Line, RoundedCornerShape(22.dp)).padding(vertical = 15.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("•  SYSTEM ONLINE  •", color = Green, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(184.dp).scale(pulse).border(1.dp, Cyan.copy(alpha = 0.45f), CircleShape))
+            Box(Modifier.size(156.dp).border(1.dp, Blue, CircleShape).padding(9.dp).border(2.dp, Cyan, CircleShape).padding(12.dp).border(1.dp, Blue, CircleShape))
+            Box(Modifier.size(82.dp).background(Color(0xFF07304A), CircleShape).border(3.dp, Cyan, CircleShape), contentAlignment = Alignment.Center) {
+                Text("J", color = Cyan, fontSize = 40.sp, fontWeight = FontWeight.Black)
+            }
+        }
+        Text(if (busy) "Thinking..." else "JARVIS READY", color = WhiteBlue, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        Text(if (busy) "PROCESSING YOUR REQUEST" else "LISTENING • READY WHEN YOU ARE", color = Cyan, fontSize = 9.sp, letterSpacing = 1.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Cyan, modifier = Modifier.size(25.dp))
+            Icon(Icons.Default.Mic, contentDescription = "Voice", tint = Cyan, modifier = Modifier.size(32.dp))
+            Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Cyan, modifier = Modifier.size(25.dp))
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = Cyan, modifier = Modifier.size(19.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(title, color = WhiteBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+            Spacer(Modifier.weight(1f))
+            Text("•••", color = Muted, fontSize = 13.sp)
+        }
+        Divider(color = Line)
+        content()
+    }
+}
+
+@Composable
+private fun StatusRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = Cyan, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(label, color = WhiteBlue, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(value, color = Green, fontSize = 11.sp)
+        Spacer(Modifier.width(5.dp))
+        Box(Modifier.size(6.dp).background(Green, CircleShape))
+    }
+}
+
+@Composable
+private fun MetricTile(label: String, value: String) {
+    Column(
+        Modifier.weight(1f).background(Navy, RoundedCornerShape(10.dp)).border(1.dp, Line, RoundedCornerShape(10.dp)).padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(label, color = Muted, fontSize = 9.sp)
+        Text(value, color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    OutlinedButton(onClick = onClick, modifier = modifier.height(58.dp), shape = RoundedCornerShape(13.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, contentDescription = null, tint = Cyan, modifier = Modifier.size(19.dp))
+            Text(label, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun ServicesScreen(onYouTube: () -> Unit, onCalendar: () -> Unit, onSettings: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("SERVICES", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Quick access to useful actions on your phone.", color = Muted, fontSize = 12.sp)
+        SectionCard("APPS & SHORTCUTS", Icons.Default.Apps) {
+            QuickAction("Open YouTube", Icons.Default.PlayCircle, onYouTube, Modifier.fillMaxWidth())
+            QuickAction("Open Calendar", Icons.Default.CalendarMonth, onCalendar, Modifier.fillMaxWidth())
+            QuickAction("AI Settings", Icons.Default.Settings, onSettings, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun AnalyticsScreen() {
+    val runtime = Runtime.getRuntime()
+    val usedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)
+    val maxMb = runtime.maxMemory() / (1024 * 1024)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("ANALYTICS", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        SectionCard("APP MEMORY", Icons.Default.Memory) {
+            Text("$usedMb MB used by JARVIS app", color = WhiteBlue, fontSize = 16.sp)
+            Text("Maximum app heap: $maxMb MB", color = Muted, fontSize = 12.sp)
+            Text("These figures describe this app's memory use, not total phone RAM.", color = Muted, fontSize = 10.sp)
+        }
+        SectionCard("SYSTEM CHECK", Icons.Default.MonitorHeart) {
+            StatusRow(Icons.Default.CheckCircle, "JARVIS interface", "Running")
+            StatusRow(Icons.Default.Security, "Local API key storage", "Enabled")
+        }
+    }
+}
+
+@Composable
+private fun AiToolsScreen(onPrompt: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("AI TOOLS", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Choose a prompt to send to JARVIS.", color = Muted, fontSize = 12.sp)
+        QuickAction("Write code", Icons.Default.Code, { onPrompt("Help me write and explain code.") }, Modifier.fillMaxWidth())
+        QuickAction("Explain a topic", Icons.Default.Lightbulb, { onPrompt("Explain a topic in simple Hindi and English.") }, Modifier.fillMaxWidth())
+        QuickAction("Make a plan", Icons.Default.EventNote, { onPrompt("Help me make a practical plan for today.") }, Modifier.fillMaxWidth())
+        QuickAction("Translate", Icons.Default.Translate, { onPrompt("Translate my next message into Hindi and English.") }, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    provider: String, setProvider: (String) -> Unit,
+    apiKey: String, setApiKey: (String) -> Unit,
+    model: String, setModel: (String) -> Unit,
+    endpoint: String, setEndpoint: (String) -> Unit,
+    onTest: () -> Unit, busy: Boolean
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("AI CONFIGURATION", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        SettingsPanel(provider, setProvider, apiKey, setApiKey, model, setModel, endpoint, setEndpoint, onTest, busy)
     }
 }
 
@@ -562,70 +440,77 @@ private fun SettingsPanel(
     endpoint: String, setEndpoint: (String) -> Unit,
     onTest: () -> Unit, busy: Boolean
 ) {
-    Column(
-        Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("AI PROVIDER SETTINGS", color = Cyan, fontWeight = FontWeight.Bold)
         var expanded by remember { mutableStateOf(false) }
         Box {
-            OutlinedButton(
-                onClick = { expanded = true },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Provider: $provider") }
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false }
-            ) {
-                listOf(
-                    "Gemini", "OpenAI", "Claude", "Groq",
-                    "OpenRouter", "DeepSeek", "Custom OpenAI-compatible"
-                ).forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option) },
-                        onClick = {
-                            setProvider(option)
-                            setModel(defaultModel(option))
-                            expanded = false
-                        }
-                    )
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Provider: $provider") }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                listOf("Gemini", "OpenAI", "Claude", "Groq", "OpenRouter", "DeepSeek", "Custom OpenAI-compatible").forEach { option ->
+                    DropdownMenuItem(text = { Text(option) }, onClick = { setProvider(option); setModel(defaultModel(option)); expanded = false })
                 }
             }
         }
-        OutlinedTextField(
-            value = apiKey,
-            onValueChange = setApiKey,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("API Key") },
-            visualTransformation = PasswordVisualTransformation(),
-            singleLine = true
-        )
-        OutlinedTextField(
-            value = model,
-            onValueChange = setModel,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Model ID") },
-            singleLine = true
-        )
-        OutlinedTextField(
-            value = endpoint,
-            onValueChange = setEndpoint,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Custom API URL (optional)") },
-            singleLine = true
-        )
-        Button(
-            onClick = onTest,
-            enabled = !busy && apiKey.isNotBlank(),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        OutlinedTextField(value = apiKey, onValueChange = setApiKey, modifier = Modifier.fillMaxWidth(), label = { Text("API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        OutlinedTextField(value = model, onValueChange = setModel, modifier = Modifier.fillMaxWidth(), label = { Text("Model ID") }, singleLine = true)
+        OutlinedTextField(value = endpoint, onValueChange = setEndpoint, modifier = Modifier.fillMaxWidth(), label = { Text("Custom API URL (optional)") }, singleLine = true)
+        Button(onClick = onTest, enabled = !busy && apiKey.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
             Text(if (busy) "Testing..." else "TEST API CONNECTION")
         }
-        Text(
-            "Gemini, OpenAI, Claude और compatible providers के लिए अलग request format इस्तेमाल होता है।",
-            color = Muted,
-            fontSize = 11.sp
+        Text("API key आपके डिवाइस पर सेव रहती है।", color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun ChatComposer(message: String, onMessage: (String) -> Unit, onMic: () -> Unit, onSend: () -> Unit, busy: Boolean) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 5.dp).background(Panel, RoundedCornerShape(28.dp)).border(1.dp, Cyan.copy(alpha = 0.65f), RoundedCornerShape(28.dp)).padding(start = 13.dp, end = 5.dp, top = 3.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Default.Circle, contentDescription = null, tint = Cyan, modifier = Modifier.size(12.dp))
+        OutlinedTextField(
+            value = message, onValueChange = onMessage, modifier = Modifier.weight(1f),
+            placeholder = { Text("Ask anything...", color = Muted, fontSize = 13.sp) },
+            singleLine = true, shape = RoundedCornerShape(24.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+                focusedTextColor = WhiteBlue, unfocusedTextColor = WhiteBlue,
+                cursorColor = Cyan
+            )
         )
+        IconButton(onClick = onSend, enabled = !busy && message.isNotBlank()) {
+            Icon(Icons.Default.Send, contentDescription = "Send", tint = Cyan)
+        }
+        IconButton(onClick = onMic) {
+            Icon(Icons.Default.Mic, contentDescription = "Voice input", tint = Cyan)
+        }
+    }
+}
+
+@Composable
+private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
+    val items = listOf(
+        Triple("Home", Icons.Default.Home, "Home"),
+        Triple("Services", Icons.Default.Apps, "Services"),
+        Triple("Analytics", Icons.Default.ShowChart, "Analytics"),
+        Triple("AI Tools", Icons.Default.Psychology, "AI Tools"),
+        Triple("Settings", Icons.Default.Settings, "Settings")
+    )
+    Row(
+        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(vertical = 5.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { item ->
+            val selected = activeTab == item.first
+            Column(
+                Modifier.weight(1f).clickable { onSelect(item.first) }.padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(item.second, contentDescription = item.third, tint = if (selected) Cyan else Muted, modifier = Modifier.size(20.dp))
+                Text(item.first, color = if (selected) Cyan else Muted, fontSize = 8.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+            }
+        }
     }
 }
 
