@@ -24,6 +24,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
@@ -117,7 +118,14 @@ class WakeWordService : Service() {
             setBackgroundColor(Color.rgb(4, 22, 35))
         }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val title = TextView(this).apply { text = "◉  JARVIS AI"; textSize = 17f; setTextColor(Color.CYAN) }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.jarvis_logo)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = "JARVIS AI"
+        }
+        val logoParams = LinearLayout.LayoutParams(52, 52).apply { rightMargin = 12 }
+        header.addView(logo, logoParams)
+        val title = TextView(this).apply { text = "JARVIS AI"; textSize = 17f; setTextColor(Color.CYAN) }
         val close = Button(this).apply { text = "X"; setOnClickListener { removeOverlay(); main.postDelayed({ startDetector() }, 500) } }
         header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(close)
