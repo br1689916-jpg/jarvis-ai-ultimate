@@ -218,28 +218,50 @@ class WakeWordService : Service() {
     }
 
     private fun handleDeviceCommand(raw: String): Boolean {
-        val q = raw.lowercase(Locale.ROOT)
-        val openWords = listOf("open", "launch", "start", "kholo", "khol do", "chalao", "खोलो", "खोल दो", "चलाओ")
+        val q = raw.lowercase(Locale.ROOT).trim()
+        val openWords = listOf(
+            "open", "launch", "start", "kholo", "khol do", "kholna", "chalao",
+            "खोलो", "खोल दो", "खोलना", "खोलिए", "चालू करो", "चलाओ", "ओपन"
+        )
+        data class AppTarget(val aliases: List<String>, val packageName: String, val fallbackUrl: String = "")
         val apps = listOf(
-            Triple(listOf("instagram"), "com.instagram.android", "https://www.instagram.com"),
-            Triple(listOf("youtube", "यूट्यूब"), "com.google.android.youtube", "https://www.youtube.com"),
-            Triple(listOf("whatsapp", "व्हाट्सएप"), "com.whatsapp", "https://www.whatsapp.com/android"),
-            Triple(listOf("chrome", "क्रोम"), "com.android.chrome", "https://www.google.com/chrome"),
-            Triple(listOf("camera", "कैमरा"), "com.android.camera", ""))
+            AppTarget(listOf("instagram", "इंस्टाग्राम"), "com.instagram.android", "https://www.instagram.com"),
+            AppTarget(listOf("youtube", "you tube", "यूट्यूब"), "com.google.android.youtube", "https://www.youtube.com"),
+            AppTarget(listOf("whatsapp", "व्हाट्सएप", "व्हाट्सऐप"), "com.whatsapp", "https://www.whatsapp.com/android"),
+            AppTarget(listOf("chrome", "क्रोम", "browser", "ब्राउज़र"), "com.android.chrome", "https://www.google.com"),
+            AppTarget(listOf("camera", "कैमरा"), "com.android.camera"),
+            AppTarget(listOf("maps", "google maps", "मैप", "गूगल मैप"), "com.google.android.apps.maps", "https://maps.google.com"),
+            AppTarget(listOf("gmail", "जीमेल", "email", "ईमेल"), "com.google.android.gm", "https://mail.google.com"),
+            AppTarget(listOf("photos", "google photos", "फोटो", "गूगल फोटो"), "com.google.android.apps.photos", "https://photos.google.com"),
+            AppTarget(listOf("phone", "dialer", "कॉल", "फोन"), "com.google.android.dialer"),
+            AppTarget(listOf("contacts", "कॉन्टैक्ट", "संपर्क"), "com.google.android.contacts"),
+            AppTarget(listOf("messages", "message", "sms", "मैसेज", "संदेश"), "com.google.android.apps.messaging"),
+            AppTarget(listOf("calendar", "कैलेंडर"), "com.google.android.calendar"),
+            AppTarget(listOf("settings", "सेटिंग", "सेटिंग्स"), "com.android.settings"),
+            AppTarget(listOf("play store", "playstore", "प्ले स्टोर"), "com.android.vending"),
+            AppTarget(listOf("facebook", "फेसबुक"), "com.facebook.katana", "https://www.facebook.com"),
+            AppTarget(listOf("telegram", "टेलीग्राम"), "org.telegram.messenger", "https://telegram.org"),
+            AppTarget(listOf("spotify", "स्पॉटिफाई"), "com.spotify.music", "https://open.spotify.com"),
+            AppTarget(listOf("snapchat", "स्नैपचैट"), "com.snapchat.android", "https://www.snapchat.com")
+        )
         if (openWords.any { q.contains(it) }) {
-            val app = apps.firstOrNull { entry -> entry.first.any { q.contains(it) } }
+            val app = apps.firstOrNull { target -> target.aliases.any { q.contains(it) } }
             if (app != null) {
                 try {
-                    val launch = packageManager.getLaunchIntentForPackage(app.second)
-                    val intent = launch ?: if (app.third.isNotBlank()) Intent(Intent.ACTION_VIEW, android.net.Uri.parse(app.third)) else null
+                    val launch = packageManager.getLaunchIntentForPackage(app.packageName)
+                    val intent = launch ?: if (app.fallbackUrl.isNotBlank())
+                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse(app.fallbackUrl)) else null
                     if (intent == null) {
-                        statusView?.text = "App not found: " + app.first[0]
+                        statusView?.text = "App not installed: " + app.aliases.first()
+                        tts?.speak("यह ऐप आपके फोन में इंस्टॉल नहीं है।", TextToSpeech.QUEUE_FLUSH, null, "jarvis-not-installed")
                     } else {
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         startActivity(intent)
-                        statusView?.text = "Opening " + app.first[0]
+                        statusView?.text = "Opening " + app.aliases.first()
                     }
-                } catch (e: Exception) { statusView?.text = "Could not open " + app.first[0] }
+                } catch (e: Exception) {
+                    statusView?.text = "Could not open " + app.aliases.first()
+                }
                 main.postDelayed({ startDetector() }, 1800)
                 return true
             }
