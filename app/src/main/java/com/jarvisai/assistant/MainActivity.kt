@@ -198,6 +198,9 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             testResult = testResult,
                             wakeWordEnabled = wakeWordEnabled,
                             onWakeWordToggle = { toggleWakeWord() },
+                            onAccessibilitySettings = {
+                                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            },
                             onTest = {
                                 busy = true
                                 scope.launch {
@@ -484,6 +487,7 @@ private fun SettingsScreen(
     model: String, setModel: (String) -> Unit,
     endpoint: String, setEndpoint: (String) -> Unit,
     testResult: String, wakeWordEnabled: Boolean, onWakeWordToggle: () -> Unit,
+    onAccessibilitySettings: () -> Unit,
     onTest: () -> Unit, busy: Boolean
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -496,6 +500,12 @@ private fun SettingsScreen(
                 Text(if (wakeWordEnabled) "STOP BACKGROUND LISTENING" else "ENABLE HEY JARVIS")
             }
             Text("Requires microphone and Display over other apps permission. Android shows a listening notification.", color = Muted, fontSize = 10.sp)
+            OutlinedButton(onClick = onAccessibilitySettings, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Accessibility, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("ENABLE JARVIS ACCESSIBILITY")
+            }
+            Text("Enable JARVIS AI in Android Accessibility settings to allow voice-requested Back, Home, scroll and visible-button tap actions.", color = Muted, fontSize = 10.sp)
         }
     }
 }
