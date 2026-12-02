@@ -226,7 +226,6 @@ class WakeWordService : Service() {
             Triple(listOf("whatsapp", "व्हाट्सएप"), "com.whatsapp", "https://www.whatsapp.com/android"),
             Triple(listOf("chrome", "क्रोम"), "com.android.chrome", "https://www.google.com/chrome"),
             Triple(listOf("camera", "कैमरा"), "com.android.camera", ""))
-        )
         if (openWords.any { q.contains(it) }) {
             val app = apps.firstOrNull { entry -> entry.first.any { q.contains(it) } }
             if (app != null) {
@@ -234,13 +233,13 @@ class WakeWordService : Service() {
                     val launch = packageManager.getLaunchIntentForPackage(app.second)
                     val intent = launch ?: if (app.third.isNotBlank()) Intent(Intent.ACTION_VIEW, android.net.Uri.parse(app.third)) else null
                     if (intent == null) {
-                        statusView?.text = "App not found: " + app.first.first
+                        statusView?.text = "App not found: " + app.first[0]
                     } else {
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         startActivity(intent)
-                        statusView?.text = "Opening " + app.first.first
+                        statusView?.text = "Opening " + app.first[0]
                     }
-                } catch (e: Exception) { statusView?.text = "Could not open " + app.first.first }
+                } catch (e: Exception) { statusView?.text = "Could not open " + app.first[0] }
                 main.postDelayed({ startDetector() }, 1800)
                 return true
             }
