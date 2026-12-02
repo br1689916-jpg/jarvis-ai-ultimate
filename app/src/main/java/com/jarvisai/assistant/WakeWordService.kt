@@ -217,7 +217,46 @@ class WakeWordService : Service() {
         }
     }
 
+    private fun handleDeviceCommand(raw: String): Boolean {
+        val q = raw.lowercase(Locale.ROOT)
+        val openWords = listOf("open", "launch", "start", "kholo", "khol do", "chalao", "खोलो", "खोल दो", "चलाओ")
+        val apps = listOf(
+            Triple(listOf("instagram"), "com.instagram.android", "https://www.instagram.com"),
+            Triple(listOf("youtube", "यूट्यूब"), "com.google.android.youtube", "https://www.youtube.com"),
+            Triple(listOf("whatsapp", "व्हाट्सएप"), "com.whatsapp", "https://www.whatsapp.com/android"),
+            Triple(listOf("chrome", "क्रोम"), "com.android.chrome", "https://www.google.com/chrome"),
+            Triple(listOf("camera", "कैमरा"), "com.android.camera", ""))
+        )
+        if (openWords.any { q.contains(it) }) {
+            val app = apps.firstOrNull { entry -> entry.first.any { q.contains(it) } }
+            if (app != null) {
+                try {
+                    val launch = packageManager.getLaunchIntentForPackage(app.second)
+                    val intent = launch ?: if (app.third.isNotBlank()) Intent(Intent.ACTION_VIEW, android.net.Uri.parse(app.third)) else null
+                    if (intent == null) {
+                        statusView?.text = "App not found: " + app.first.first
+                    } else {
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(intent)
+                        statusView?.text = "Opening " + app.first.first
+                    }
+                } catch (e: Exception) { statusView?.text = "Could not open " + app.first.first }
+                main.postDelayed({ startDetector() }, 1800)
+                return true
+            }
+        }
+        val actionResult = JarvisAccessibilityService.instance?.runVoiceCommand(raw)
+        if (actionResult != null) {
+            statusView?.text = actionResult
+            tts?.speak(actionResult, TextToSpeech.QUEUE_FLUSH, null, "jarvis-device-action")
+            main.postDelayed({ startDetector() }, 1800)
+            return true
+        }
+        return false
+    }
+
     private fun askAi(query: String) {
+        if (handleDeviceCommand(query)) return
         worker.execute {
             val store = SecureStore(this)
             val answer = AiEngine.chat(
