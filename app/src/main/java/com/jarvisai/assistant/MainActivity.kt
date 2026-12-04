@@ -112,7 +112,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var endpoint by remember { mutableStateOf(store.get("endpoint_${provider}", store.get("endpoint", ""))) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("SYSTEM ONLINE • READY") }
+    var status by remember { mutableStateOf("READY • API NOT TESTED") }
     var wakeWordEnabled by remember { mutableStateOf(false) }
     val wakeWordPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -379,7 +379,7 @@ private fun CorePanel(busy: Boolean) {
         ).border(1.dp, Line, RoundedCornerShape(22.dp)).padding(vertical = 15.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("•  SYSTEM ONLINE  •", color = Green, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Text("•  JARVIS READY  •", color = Green, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(184.dp).scale(pulse).border(1.dp, Cyan.copy(alpha = 0.45f), CircleShape))
