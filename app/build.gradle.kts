@@ -22,8 +22,8 @@ android {
         targetSdk = 35
         versionCode = 5
         versionName = "1.2.0"
-        // Redmi 14C 5G is an ARM64 device; avoid shipping unused ABIs.
         ndk { abiFilters.add("arm64-v8a") }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -40,7 +40,6 @@ android {
     buildTypes {
         getByName("debug") {
             isDebuggable = true
-            // Keep the installable debug APK lean while preserving its built-in debug signing.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -49,12 +48,13 @@ android {
             )
         }
         getByName("release") {
-            isMinifyEnabled = false
-            isShrinkResources = false
-            // A release build is signed only with the owner's private upload key.
-            if (hasReleaseSigning) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -64,6 +64,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 dependencies {
@@ -79,5 +80,6 @@ dependencies {
     implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.github.msnilsen:openwakeword-android:0.1.0")
+    testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
