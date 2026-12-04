@@ -40,6 +40,13 @@ android {
     buildTypes {
         getByName("debug") {
             isDebuggable = true
+            // Keep the installable debug APK lean while preserving its built-in debug signing.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
         getByName("release") {
             isMinifyEnabled = false
