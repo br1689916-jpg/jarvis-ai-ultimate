@@ -80,6 +80,9 @@ class WakeWordService : Service() {
         try {
             if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 updateNotification("Microphone permission is required. Open JARVIS to enable it.")
+                active = false
+                isRunning = false
+                running.value = false
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -363,6 +366,7 @@ class WakeWordService : Service() {
     private fun stopEverything() {
         active = false
         isRunning = false
+        running.value = false
         main.removeCallbacksAndMessages(null)
         stopDetector()
         stopRecognizer()
@@ -399,6 +403,7 @@ class WakeWordService : Service() {
     override fun onDestroy() {
         active = false
         isRunning = false
+        running.value = false
         main.removeCallbacksAndMessages(null)
         stopDetector()
         stopRecognizer()
