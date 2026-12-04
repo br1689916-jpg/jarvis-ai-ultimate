@@ -74,6 +74,7 @@ class WakeWordService : Service() {
             return START_NOT_STICKY
         }
         active = true
+        isRunning = true
         try {
             if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 updateNotification("Microphone permission is required. Open JARVIS to enable it.")
@@ -89,6 +90,7 @@ class WakeWordService : Service() {
         } catch (e: Exception) {
             Log.e(TAG, "Could not start foreground microphone service", e)
             active = false
+            isRunning = false
             stopDetector()
             stopRecognizer()
             removeOverlay()
@@ -311,7 +313,7 @@ class WakeWordService : Service() {
             val answer = AiEngine.chat(
                 provider,
                 store.get("apiKey_$provider", store.get("apiKey", "")),
-                store.get("model", "gemini-3.8-flash"),
+                store.get("model_$provider", store.get("model", "gemini-3.8-flash")),
                 store.get("endpoint_$provider", store.get("endpoint", "")),
                 history, query
             )
@@ -347,6 +349,7 @@ class WakeWordService : Service() {
 
     private fun stopEverything() {
         active = false
+        isRunning = false
         main.removeCallbacksAndMessages(null)
         stopDetector()
         stopRecognizer()
@@ -382,6 +385,7 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         active = false
+        isRunning = false
         main.removeCallbacksAndMessages(null)
         stopDetector()
         stopRecognizer()
@@ -396,6 +400,8 @@ class WakeWordService : Service() {
     companion object {
         const val ACTION_START = "com.jarvisai.assistant.WAKE_START"
         const val ACTION_STOP = "com.jarvisai.assistant.WAKE_STOP"
+        @Volatile var isRunning: Boolean = false
+            private set
         private const val TAG = "WakeWordService"
         private const val CHANNEL_ID = "jarvis_wake_word"
         private const val NOTIFICATION_ID = 4107
