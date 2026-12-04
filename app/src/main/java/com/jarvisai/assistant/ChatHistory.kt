@@ -5,6 +5,8 @@ import org.json.JSONObject
 
 object ChatHistory {
     private const val KEY = "chat_history_v1"
+    private const val MAX_MESSAGES = 60
+    private const val MAX_TEXT_CHARS = 12000
 
     fun load(store: SecureStore): List<ChatLine> {
         return try {
@@ -14,7 +16,7 @@ object ChatHistory {
                 val who = item.optString("who")
                 val text = item.optString("text")
                 if ((who == "YOU" || who == "JARVIS") && text.isNotBlank()) ChatLine(who, text) else null
-            }.takeLast(100)
+            }.takeLast(MAX_MESSAGES)
         } catch (_: Exception) {
             emptyList()
         }
@@ -22,8 +24,10 @@ object ChatHistory {
 
     fun save(store: SecureStore, messages: List<ChatLine>) {
         val array = JSONArray()
-        messages.takeLast(100).forEach { line ->
-            array.put(JSONObject().put("who", line.who).put("text", line.text))
+        messages.takeLast(MAX_MESSAGES).forEach { line ->
+            val safeWho = if (line.who == "YOU" || line.who == "JARVIS") line.who else return@forEach
+            val safeText = line.text.takeLast(MAX_TEXT_CHARS)
+            if (safeText.isNotBlank()) array.put(JSONObject().put("who", safeWho).put("text", safeText))
         }
         store.put(KEY, array.toString())
     }
