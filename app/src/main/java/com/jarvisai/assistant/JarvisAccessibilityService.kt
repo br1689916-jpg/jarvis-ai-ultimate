@@ -5,7 +5,6 @@ import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import java.util.Locale
 
 class JarvisAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() { super.onServiceConnected(); instance = this }
@@ -14,10 +13,7 @@ class JarvisAccessibilityService : AccessibilityService() {
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
 
     fun runVoiceCommand(raw: String): String? {
-        val q = raw.lowercase(Locale.ROOT)
-            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
-            .replace(Regex("\\s+"), " ").trim()
-        val normalized = q.removePrefix("please ").removePrefix("कृपया ")
+        val normalized = AccessibilityCommandPolicy.normalize(raw)
         return when (normalized) {
             "back", "go back", "press back", "पीछे", "वापस", "वापस जाओ" -> globalAction(GLOBAL_ACTION_BACK, "Going back")
             "home", "go home", "home screen", "होम", "होम स्क्रीन", "होम पर जाओ" -> globalAction(GLOBAL_ACTION_HOME, "Going home")
@@ -30,8 +26,7 @@ class JarvisAccessibilityService : AccessibilityService() {
             "swipe down", "नीचे स्वाइप" -> swipe(0.5f, 0.2f, 0.5f, 0.8f, "Swiping down")
             "scroll down", "नीचे स्क्रॉल" -> scroll(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, "Scrolling down")
             "scroll up", "ऊपर स्क्रॉल" -> scroll(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, "Scrolling up")
-            else -> if (normalized.startsWith("tap ") || normalized.startsWith("click ") ||
-                normalized.startsWith("पर टैप ") || normalized.endsWith(" दबाओ")) tapTarget(normalized) else null
+            else -> if (AccessibilityCommandPolicy.extractTapTarget(normalized) != null) tapTarget(normalized) else null
         }
     }
 
@@ -67,16 +62,10 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     private fun tapTarget(command: String): String {
-        val target = command.removePrefix("tap ").removePrefix("click ")
-            .removePrefix("पर टैप ").removeSuffix(" दबाओ").trim()
-        if (target.isBlank()) return "Please specify which visible button to tap"
-        val sensitiveWords = listOf(
-            "delete", "remove", "send", "pay", "payment", "purchase", "buy", "confirm",
-            "call", "share", "install", "uninstall", "transfer", "submit", "allow", "accept",
-            "डिलीट", "हटाओ", "भेज", "पेमेंट", "खरीद", "पुष्टि", "कॉल", "शेयर", "अनुमति", "स्वीकार"
-        )
-        if (sensitiveWords.any { target.contains(it, ignoreCase = true) }) {
-            return "For safety, JARVIS will not tap sensitive actions. Please review and tap this yourself."
+        val target = AccessibilityCommandPolicy.extractTapTarget(command)
+            ?: return "Please specify which visible button to tap"
+        if (AccessibilityCommandPolicy.isSensitiveTapTarget(target)) {
+            return "For safety, JARVIS will not tap this action. Please review and tap it yourself."
         }
         val root = rootInActiveWindow ?: return "Screen is not available"
         val matches = root.findAccessibilityNodeInfosByText(target)
