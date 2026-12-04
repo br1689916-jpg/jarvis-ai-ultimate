@@ -213,6 +213,26 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         }
     }
 
+    fun submitImagePrompt(promptText: String, imageBase64: String) {
+        val prompt = promptText.trim()
+        if (prompt.isBlank() || imageBase64.isBlank() || busy) return
+        message = ""
+        messages.add(ChatLine("YOU", prompt))
+        ChatHistory.save(store, messages)
+        busy = true
+        status = "JARVIS ANALYZING PHOTO..."
+        scope.launch {
+            val answer = withContext(Dispatchers.IO) {
+                AiEngine.chatWithImage(provider, apiKey, model, endpoint, messages.dropLast(1).takeLast(12), prompt, imageBase64)
+            }
+            messages.add(ChatLine("JARVIS", answer))
+            ChatHistory.save(store, messages)
+            if (!answer.startsWith("ERROR:")) speak(answer)
+            status = if (answer.startsWith("ERROR:")) "CHECK API OR VISION MODEL" else "PHOTO RESPONSE RECEIVED"
+            busy = false
+        }
+    }
+
     fun sendMessage() = submitPrompt(message)
 
     MaterialTheme(colorScheme = darkColorScheme(
@@ -254,7 +274,10 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             onSettings = { activeTab = "Settings" }
                         )
                         "Analytics" -> AnalyticsScreen()
-                        "Lens" -> JarvisLensScreen(onAsk = { activeTab = "Home"; submitPrompt(it) })
+                        "Lens" -> JarvisLensScreen(
+                            onAsk = { activeTab = "Home"; submitPrompt(it) },
+                            onAskImage = { prompt, image -> activeTab = "Home"; submitImagePrompt(prompt, image) }
+                        )
                         "AI Tools" -> AiToolsScreen(onPrompt = { message = it; activeTab = "Home" })
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
