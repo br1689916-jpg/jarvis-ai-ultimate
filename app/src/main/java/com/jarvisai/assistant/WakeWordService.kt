@@ -283,7 +283,7 @@ class WakeWordService : Service() {
             val answer = AiEngine.chat(
                 store.get("provider", "Gemini"),
                 store.get("apiKey", ""),
-                store.get("model", "gemini-2.0-flash"),
+                store.get("model", "gemini-3.8-flash"),
                 store.get("endpoint", ""),
                 ChatHistory.load(store), query
             )
