@@ -25,6 +25,10 @@ import org.json.JSONObject
 fun AdvancedDashboardScreen(history: ChatHistoryStore, onClearHistory: () -> Unit, speechRate: Float, onSpeechRate: (Float) -> Unit) {
     val context = LocalContext.current
     val battery = remember { context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager }
+    val secureStore = remember { SecureStore(context) }
+    var voiceLanguage by remember { mutableStateOf(secureStore.get("speech_language", "hi-IN")) }
+    var voicePitch by remember { mutableFloatStateOf(secureStore.get("speech_pitch", "0.82").toFloatOrNull() ?: 0.82f) }
+    var languageMenu by remember { mutableStateOf(false) }
     val level = remember { battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0,100) }
     val network = remember {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -55,11 +59,17 @@ fun AdvancedDashboardScreen(history: ChatHistoryStore, onClearHistory: () -> Uni
             Text("Battery: $level%")
             Text("Network: $network")
             Text("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            val runtime = Runtime.getRuntime()
+            Text("JARVIS app memory: ${(runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)} MB / max ${runtime.maxMemory() / (1024 * 1024)} MB")
         } }
         Card { Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text("VOICE SETTINGS", style = MaterialTheme.typography.titleMedium)
+            Text("Speech language / voice")
+            Box { TextButton(onClick = { languageMenu = true }) { Text(if (voiceLanguage == "hi-IN") "Hindi voice" else "English voice") }; DropdownMenu(expanded = languageMenu, onDismissRequest = { languageMenu = false }) { listOf("hi-IN" to "Hindi", "en-IN" to "English").forEach { (tag,label) -> DropdownMenuItem(text = { Text(label) }, onClick = { voiceLanguage = tag; secureStore.put("speech_language", tag); languageMenu = false }) } } }
             Text("Speech speed: ${"%.2f".format(speechRate)}")
             Slider(value = speechRate.coerceIn(0.5f, 1.5f), onValueChange = onSpeechRate, valueRange = 0.5f..1.5f)
+            Text("Voice pitch: ${"%.2f".format(voicePitch)}")
+            Slider(value = voicePitch, onValueChange = { voicePitch = it; secureStore.put("speech_pitch", it.toString()) }, valueRange = 0.65f..1.25f)
         } }
         Card { Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text("FAVOURITE APPS", style = MaterialTheme.typography.titleMedium)
@@ -87,6 +97,8 @@ fun AdvancedDashboardScreen(history: ChatHistoryStore, onClearHistory: () -> Uni
             Text("Internet permission: granted by manifest")
             Text("API endpoint validation: HTTPS enforced")
             Text("Android unit tests are run in GitHub Actions")
+            val diagnosticEvents = context.getSharedPreferences("jarvis_diagnostics", Context.MODE_PRIVATE).getString("events", "").orEmpty()
+            Text(if (diagnosticEvents.isBlank()) "No recorded app errors" else "Recent events:\n$diagnosticEvents")
         } }
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
     }
