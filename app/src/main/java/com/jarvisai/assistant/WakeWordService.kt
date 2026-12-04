@@ -201,14 +201,22 @@ class WakeWordService : Service() {
                         stopRecognizer()
                         if (query.isBlank()) { statusView?.text = "No speech detected."; main.postDelayed({ startDetector() }, 1800); return }
                         statusView?.text = "You: " + query + "\nThinking…"
-                        askAi(query)
+                        val action = try { VoiceFeatureActions.handle(this@WakeWordService, query) } catch (e: Exception) {
+                            "Could not complete that action. Check the required app or permission."
+                        }
+                        if (action != null) {
+                            statusView?.text = action
+                            tts?.speak(action, TextToSpeech.QUEUE_FLUSH, null, "jarvis-action")
+                        } else {
+                            askAi(query)
+                        }
                     }
                     override fun onPartialResults(partialResults: android.os.Bundle?) {}
                     override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
                 })
                 val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                    // Prefer Hindi, while allowing recognition provider language identification.
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 }
