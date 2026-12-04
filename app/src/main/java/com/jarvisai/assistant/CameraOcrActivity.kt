@@ -100,8 +100,9 @@ class CameraOcrActivity : ComponentActivity() {
     private fun capturePhoto() {
         try {
             val file = File.createTempFile("jarvis_ocr_", ".jpg", cacheDir)
-            photoUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            takePhoto.launch(photoUri)
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            photoUri = uri
+            takePhoto.launch(uri)
         } catch (_: Exception) {
             resultView.text = "Camera could not be opened. Check camera app availability."
         }
