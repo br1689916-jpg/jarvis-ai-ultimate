@@ -281,13 +281,15 @@ class WakeWordService : Service() {
         worker.execute {
             val store = SecureStore(this)
             val provider = store.get("provider", "Gemini")
+            val history = ChatHistory.load(store)
             val answer = AiEngine.chat(
                 provider,
                 store.get("apiKey_$provider", store.get("apiKey", "")),
                 store.get("model", "gemini-3.8-flash"),
                 store.get("endpoint_$provider", store.get("endpoint", "")),
-                ChatHistory.load(store), query
+                history, query
             )
+            ChatHistory.save(store, history + ChatLine("YOU", query) + ChatLine("JARVIS", answer))
             main.post {
                 statusView?.text = answer
                 if (answer.startsWith("ERROR:")) {
