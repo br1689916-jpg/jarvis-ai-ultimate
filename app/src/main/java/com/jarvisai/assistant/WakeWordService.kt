@@ -42,6 +42,8 @@ class WakeWordService : Service() {
     private var windowManager: WindowManager? = null
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
+    private var restartAttempts = 0
+    private var restartRunnable: Runnable? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -97,6 +99,7 @@ class WakeWordService : Service() {
                 .setDebounceMs(5000L)
                 .build()
             detector?.start {
+                restartAttempts = 0
                 stopDetector()
                 showOverlay("Hey! I'm listening…")
                 updateNotification("Hey Jarvis detected • Listening")
@@ -105,7 +108,8 @@ class WakeWordService : Service() {
         } catch (e: Exception) {
             Log.e(TAG, "Wake word startup failed", e)
             stopDetector()
-            updateNotification("Wake word failed to start. Check microphone permission.")
+            updateNotification("Wake word failed to start. Retrying safely.")
+            scheduleDetectorRestart()
         }
     }
 
@@ -280,13 +284,18 @@ class WakeWordService : Service() {
         if (handleDeviceCommand(query)) return
         worker.execute {
             val store = SecureStore(this)
+            val historyStore = ChatHistoryStore(this)
+            val userLine = ChatLine("YOU", query)
+            historyStore.save(userLine)
             val answer = AiEngine.chat(
                 store.get("provider", "Gemini"),
                 store.get("apiKey", ""),
                 store.get("model", "gemini-2.0-flash"),
                 store.get("endpoint", ""),
-                emptyList(), query
+                historyStore.loadLast(12).dropLast(1), query
             )
+            val assistantLine = ChatLine("JARVIS", answer)
+            historyStore.save(assistantLine)
             main.post {
                 statusView?.text = answer
                 if (answer.startsWith("ERROR:")) {
@@ -298,6 +307,15 @@ class WakeWordService : Service() {
                 }
             }
         }
+    }
+
+    private fun scheduleDetectorRestart() {
+        restartRunnable?.let { main.removeCallbacks(it) }
+        val delay = (2_000L shl restartAttempts.coerceAtMost(5)).coerceAtMost(60_000L)
+        restartAttempts = (restartAttempts + 1).coerceAtMost(6)
+        val task = Runnable { startDetector() }
+        restartRunnable = task
+        main.postDelayed(task, delay)
     }
 
     private fun stopRecognizer() {
@@ -338,6 +356,8 @@ class WakeWordService : Service() {
     }
 
     override fun onDestroy() {
+        restartRunnable?.let { main.removeCallbacks(it) }
+        restartRunnable = null
         stopDetector()
         stopRecognizer()
         removeOverlay()
