@@ -20,8 +20,8 @@ android {
         applicationId = "com.jarvisai.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.1.0"
         // Redmi 14C 5G is an ARM64 device; avoid shipping unused ABIs.
         ndk { abiFilters.add("arm64-v8a") }
     }
@@ -69,6 +69,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.github.msnilsen:openwakeword-android:0.1.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
