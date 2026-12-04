@@ -285,7 +285,7 @@ class WakeWordService : Service() {
                 store.get("apiKey", ""),
                 store.get("model", "gemini-2.0-flash"),
                 store.get("endpoint", ""),
-                emptyList(), query
+                ChatHistory.load(store), query
             )
             main.post {
                 statusView?.text = answer
