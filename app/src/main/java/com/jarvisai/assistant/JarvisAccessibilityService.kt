@@ -62,30 +62,38 @@ class JarvisAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return "Screen is not available for scrolling"
         val node = findScrollable(root)
         val ok = node?.performAction(action) == true
+        node?.recycle()
         root.recycle()
         return if (ok) message else "No scrollable area found"
     }
 
     private fun findScrollable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isScrollable) return node
+        if (node.isScrollable) return AccessibilityNodeInfo.obtain(node)
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
             val found = findScrollable(child)
+            child.recycle()
             if (found != null) return found
         }
         return null
     }
 
     private fun tapTarget(raw: String): String {
-        val target = raw.lowercase(Locale.ROOT)
-            .replace("tap", "").replace("click", "")
-            .replace("पर टैप", "").replace("दबाओ", "").trim()
+        val normalized = raw.lowercase(Locale.ROOT).trim()
+        val target = normalized.removePrefix("please ").removePrefix("tap ").removePrefix("click ")
+            .removePrefix("पर टैप ").removeSuffix(" दबाओ").trim()
+        if (target.isBlank()) return "Please say the exact button or text to tap"
         val root = rootInActiveWindow ?: return "Screen is not available"
-        val nodes = root.findAccessibilityNodeInfosByText(target)
-        val node = nodes.firstOrNull { it.isClickable } ?: nodes.firstOrNull()
-        val ok = node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        val nodes = root.findAccessibilityNodeInfosByText(target).orEmpty()
+        val clickable = nodes.filter { it.isClickable && it.isEnabled }
+        val result = when {
+            clickable.size == 1 -> if (clickable[0].performAction(AccessibilityNodeInfo.ACTION_CLICK)) "Tapped $target" else "Tap failed for $target"
+            clickable.size > 1 -> "Several matches found for $target. Please be more specific."
+            else -> "No clickable match found for $target"
+        }
+        nodes.forEach { it.recycle() }
         root.recycle()
-        return if (ok) "Tapped $target" else "Couldn't find a tappable $target"
+        return result
     }
 
     companion object {
