@@ -78,11 +78,13 @@ class MainActivity : ComponentActivity() {
         }
         val store = SecureStore(this)
         setContent {
-            JarvisApp(store = store, speak = { text ->
-                tts.setPitch(0.82f)
-                tts.setSpeechRate(0.92f)
-                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
-            })
+            LoginGate(store) {
+                JarvisApp(store = store, speak = { text ->
+                    tts.setPitch(0.82f)
+                    tts.setSpeechRate(store.get("speech_rate", "0.92").toFloatOrNull()?.coerceIn(0.5f, 1.5f) ?: 0.92f)
+                    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+                })
+            }
         }
     }
 
@@ -244,7 +246,12 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             },
                             onSettings = { activeTab = "Settings" }
                         )
-                        "Analytics" -> AnalyticsScreen()
+                        "Analytics" -> AdvancedDashboardScreen(
+                            history = historyStore,
+                            onClearHistory = { messages.clear() },
+                            speechRate = store.get("speech_rate", "0.92").toFloatOrNull() ?: 0.92f,
+                            onSpeechRate = { store.put("speech_rate", it.toString()) }
+                        )
                         "AI Tools" -> AiToolsScreen(onPrompt = { message = it; activeTab = "Home" })
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
