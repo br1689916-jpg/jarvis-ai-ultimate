@@ -76,7 +76,33 @@ class MainActivity : ComponentActivity() {
                 tts.setSpeechRate(0.92f)
             }
         }
-        val store = SecureStore(this)
+        val store = try {
+            SecureStore(this)
+        } catch (error: Exception) {
+            setContent {
+                MaterialTheme(colorScheme = darkColorScheme()) {
+                    Surface(Modifier.fillMaxSize(), color = Color(0xFF020810)) {
+                        Column(
+                            Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("JARVIS SECURE STORAGE ERROR", color = Color(0xFFFF6B7A), fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                "Encrypted local storage could not be opened. To recover, open Android App info → Storage → Clear storage, then reopen JARVIS and enter your API key again. This removes saved API keys and local chat history.",
+                                color = Color.White
+                            )
+                            Spacer(Modifier.height(18.dp))
+                            Button(onClick = {
+                                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                            }) { Text("OPEN ANDROID APP SETTINGS") }
+                        }
+                    }
+                }
+            }
+            return
+        }
         setContent {
             JarvisApp(store = store, speak = { text ->
                 tts.setPitch(0.82f)
@@ -100,7 +126,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var apiKey by remember { mutableStateOf(store.get("apiKey_${provider}", store.get("apiKey", ""))) }
     var model by remember {
         mutableStateOf(
-            store.get("model_$provider", store.get("model", defaultModel(provider))).let {
+            store.get("model_$provider", if (provider == "Gemini") store.get("model", defaultModel(provider)) else defaultModel(provider)).let {
                 when {
                     provider == "Groq" && it == "llama-3.3-70b-versatile" -> "openai/gpt-oss-120b"
                     provider == "Gemini" && it == "gemini-2.0-flash" -> "gemini-3.8-flash"
