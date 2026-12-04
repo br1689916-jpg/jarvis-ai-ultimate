@@ -101,7 +101,11 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var model by remember {
         mutableStateOf(
             store.get("model", defaultModel(provider)).let {
-                if (provider == "Groq" && it == "llama-3.3-70b-versatile") "openai/gpt-oss-120b" else it
+                when {
+                    provider == "Groq" && it == "llama-3.3-70b-versatile" -> "openai/gpt-oss-120b"
+                    provider == "Gemini" && it == "gemini-2.0-flash" -> "gemini-3.8-flash"
+                    else -> it
+                }
             }
         )
     }
@@ -166,8 +170,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         try { speech.launch(intent) } catch (_: Exception) { status = "SPEECH INPUT NOT AVAILABLE" }
     }
 
-    fun sendMessage() {
-        val prompt = message.trim()
+    fun submitPrompt(promptText: String) {
+        val prompt = promptText.trim()
         if (prompt.isBlank() || busy) return
         message = ""
         messages.add(ChatLine("YOU", prompt))
@@ -185,6 +189,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             busy = false
         }
     }
+
+    fun sendMessage() = submitPrompt(message)
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Cyan, secondary = Blue, background = Navy, surface = Panel,
@@ -225,7 +231,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             onSettings = { activeTab = "Settings" }
                         )
                         "Analytics" -> AnalyticsScreen()
-                        "Lens" -> JarvisLensScreen(onAsk = { message = it; activeTab = "Home"; sendMessage() })
+                        "Lens" -> JarvisLensScreen(onAsk = { activeTab = "Home"; submitPrompt(it) })
                         "AI Tools" -> AiToolsScreen(onPrompt = { message = it; activeTab = "Home" })
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
@@ -603,7 +609,7 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
 }
 
 private fun defaultModel(provider: String): String = when (provider) {
-    "Gemini" -> "gemini-2.0-flash"
+    "Gemini" -> "gemini-3.8-flash"
     "OpenAI" -> "gpt-4o-mini"
     "Claude" -> "claude-3-5-haiku-latest"
     "Groq" -> "openai/gpt-oss-120b"
