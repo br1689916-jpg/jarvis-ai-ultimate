@@ -40,12 +40,9 @@ android {
     buildTypes {
         getByName("debug") {
             isDebuggable = true
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            // Keep the debug build easy to inspect; the optimized variant below is minified.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
         getByName("release") {
             isMinifyEnabled = true
@@ -55,6 +52,12 @@ android {
                 "proguard-rules.pro"
             )
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+        }
+        create("optimized") {
+            initWith(getByName("release"))
+            // Installable test build signed with the standard debug key; not a public release.
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
         }
     }
 
