@@ -34,6 +34,7 @@ import androidx.core.app.ServiceCompat
 import com.openwakeword.OpenWakeWord
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class WakeWordService : Service() {
     private var detector: OpenWakeWord? = null
@@ -75,6 +76,7 @@ class WakeWordService : Service() {
         }
         active = true
         isRunning = true
+        running.value = true
         try {
             if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 updateNotification("Microphone permission is required. Open JARVIS to enable it.")
@@ -91,6 +93,7 @@ class WakeWordService : Service() {
             Log.e(TAG, "Could not start foreground microphone service", e)
             active = false
             isRunning = false
+            running.value = false
             stopDetector()
             stopRecognizer()
             removeOverlay()
@@ -412,6 +415,7 @@ class WakeWordService : Service() {
         const val ACTION_STOP = "com.jarvisai.assistant.WAKE_STOP"
         @Volatile var isRunning: Boolean = false
             private set
+        val running = MutableStateFlow(false)
         private const val TAG = "WakeWordService"
         private const val CHANNEL_ID = "jarvis_wake_word"
         private const val NOTIFICATION_ID = 4107
