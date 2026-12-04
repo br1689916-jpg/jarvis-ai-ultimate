@@ -70,6 +70,14 @@ class JarvisAccessibilityService : AccessibilityService() {
         val target = command.removePrefix("tap ").removePrefix("click ")
             .removePrefix("पर टैप ").removeSuffix(" दबाओ").trim()
         if (target.isBlank()) return "Please specify which visible button to tap"
+        val sensitiveWords = listOf(
+            "delete", "remove", "send", "pay", "payment", "purchase", "buy", "confirm",
+            "call", "share", "install", "uninstall", "transfer", "submit", "allow", "accept",
+            "डिलीट", "हटाओ", "भेज", "पेमेंट", "खरीद", "पुष्टि", "कॉल", "शेयर", "अनुमति", "स्वीकार"
+        )
+        if (sensitiveWords.any { target.contains(it, ignoreCase = true) }) {
+            return "For safety, JARVIS will not tap sensitive actions. Please review and tap this yourself."
+        }
         val root = rootInActiveWindow ?: return "Screen is not available"
         val matches = root.findAccessibilityNodeInfosByText(target)
         try {
