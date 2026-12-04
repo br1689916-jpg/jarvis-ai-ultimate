@@ -16,10 +16,10 @@ class SecureStore(context: Context) {
     fun get(key: String, default: String): String = prefs.getString(key, default) ?: default
 
     fun put(key: String, value: String) {
-        check(prefs.edit().putString(key, value).commit()) { "Secure storage write failed" }
+        prefs.edit().putString(key, value).apply()
     }
 
     fun remove(key: String) {
-        check(prefs.edit().remove(key).commit()) { "Secure storage delete failed" }
+        prefs.edit().remove(key).apply()
     }
 }
