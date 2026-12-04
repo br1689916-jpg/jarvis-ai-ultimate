@@ -7,6 +7,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.net.URI
 
 object AiEngine {
     private val client = OkHttpClient.Builder()
@@ -123,6 +124,17 @@ object AiEngine {
             }
         }
 
+        val parsedUrl = URI(url)
+        require(parsedUrl.scheme.equals("https", ignoreCase = true)) { "API endpoint must use HTTPS" }
+        require(!parsedUrl.host.isNullOrBlank() && parsedUrl.userInfo == null && parsedUrl.fragment == null) {
+            "API endpoint URL is invalid"
+        }
+        val host = parsedUrl.host.lowercase()
+        require(host != "localhost" && host != "127.0.0.1" && host != "::1" &&
+            !host.endsWith(".local") && !host.startsWith("10.") && !host.startsWith("192.168.") &&
+            !host.matches(Regex("172\\.(1[6-9]|2[0-9]|3[0-1])\\..*"))) {
+            "Private or local API endpoints are not allowed"
+        }
         val request = builder.url(url).post(body.toString().toRequestBody(jsonType)).build()
         client.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
