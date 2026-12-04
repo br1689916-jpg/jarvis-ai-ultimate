@@ -11,9 +11,11 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.google.mlkit.vision.common.InputImage
+import android.net.Uri
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
@@ -23,36 +25,41 @@ fun JarvisLensScreen(onAsk: (String) -> Unit) {
     var recognizedText by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Camera se photo scan karein. Text recognition device par hota hai.") }
     var scanning by remember { mutableStateOf(false) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { image ->
-        if (image == null) {
-            status = "Photo capture cancel hua."
-        } else {
-            scanning = true
-            status = "Hindi aur English text scan ho raha hai..."
-            val input = InputImage.fromBitmap(image, 0)
-            val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            val devanagari = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
-            var latinText = ""
-            var devanagariText = ""
-            var finished = 0
-            fun finishOne() {
-                finished += 1
-                if (finished == 2) {
-                    val combined = listOf(latinText, devanagariText).filter { it.isNotBlank() }.distinct()
-                    recognizedText = combined.joinToString("\n")
-                    status = if (recognizedText.isBlank()) "Readable text nahi mila. Clear photo dobara lein." else "Scan complete • Hindi + English OCR"
-                    scanning = false
-                    latin.close()
-                    devanagari.close()
-                }
+    val context = LocalContext.current
+    fun scanImage(input: InputImage) {
+        scanning = true
+        status = "Hindi aur English text scan ho raha hai..."
+        val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val devanagari = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
+        var latinText = ""
+        var devanagariText = ""
+        var finished = 0
+        fun finishOne() {
+            finished += 1
+            if (finished == 2) {
+                val combined = listOf(latinText, devanagariText).filter { it.isNotBlank() }.distinct()
+                recognizedText = combined.joinToString("\n")
+                status = if (recognizedText.isBlank()) "Readable text nahi mila. Clear photo dobara lein." else "Scan complete • Hindi + English OCR"
+                scanning = false
+                latin.close()
+                devanagari.close()
             }
-            latin.process(input)
-                .addOnSuccessListener { latinText = it.text; finishOne() }
-                .addOnFailureListener { finishOne() }
-            devanagari.process(input)
-                .addOnSuccessListener { devanagariText = it.text; finishOne() }
-                .addOnFailureListener { finishOne() }
         }
+        latin.process(input)
+            .addOnSuccessListener { latinText = it.text; finishOne() }
+            .addOnFailureListener { finishOne() }
+        devanagari.process(input)
+            .addOnSuccessListener { devanagariText = it.text; finishOne() }
+            .addOnFailureListener { finishOne() }
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { image ->
+        if (image == null) status = "Photo capture cancel hua."
+        else scanImage(InputImage.fromBitmap(image, 0))
+    }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri == null) status = "Gallery selection cancel hua."
+        else try { scanImage(InputImage.fromFilePath(context, uri)) }
+        catch (_: Exception) { status = "Selected image could not be opened." }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("JARVIS LENS", style = MaterialTheme.typography.headlineSmall, color = Color(0xFF12D9FF))
@@ -61,6 +68,9 @@ fun JarvisLensScreen(onAsk: (String) -> Unit) {
             Icon(Icons.Default.CameraAlt, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text(if (scanning) "SCANNING..." else "OPEN CAMERA & SCAN")
+        }
+        OutlinedButton(onClick = { gallery.launch("image/*") }, modifier = Modifier.fillMaxWidth(), enabled = !scanning) {
+            Text("CHOOSE IMAGE FROM GALLERY")
         }
         Text(status, color = MaterialTheme.colorScheme.secondary)
         if (recognizedText.isNotBlank()) {
