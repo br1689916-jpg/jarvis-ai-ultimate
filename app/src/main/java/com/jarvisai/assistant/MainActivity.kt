@@ -180,6 +180,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         val prompt = message.trim()
         if (prompt.isBlank() || busy) return
         val action = try { VoiceFeatureActions.handle(context, prompt) } catch (e: Exception) {
+            recordDiagnostic(context, "Voice action failed")
             "Could not complete that action. Check the required app or permission."
         }
         if (action != null) {
@@ -201,6 +202,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             val answer = withContext(Dispatchers.IO) {
                 AiEngine.chat(provider, apiKey, model, endpoint, requestHistory, prompt)
             }
+            if (answer.startsWith("ERROR:")) recordDiagnostic(context, answer)
             val assistantLine = ChatLine("JARVIS", answer)
             messages.add(assistantLine)
             historyStore.save(assistantLine)
