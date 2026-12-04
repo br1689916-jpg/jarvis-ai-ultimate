@@ -379,7 +379,7 @@ class WakeWordService : Service() {
                 store.get("apiKey_$provider", store.get("apiKey", "")),
                 store.get("model_$provider", if (provider == "Gemini") store.get("model", "gemini-3.8-flash") else defaultModelFor(provider)),
                 store.get("endpoint_$provider", store.get("endpoint", "")),
-                history, query
+                history, PersonalMemory.enrichPrompt(store, query)
             )
             ChatHistory.save(store, history + ChatLine("YOU", query) + ChatLine("JARVIS", answer))
             main.post {
