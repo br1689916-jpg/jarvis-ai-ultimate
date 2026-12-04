@@ -161,7 +161,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     fun startListening() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
             putExtra(RecognizerIntent.EXTRA_PROMPT, "JARVIS से बात करें")
         }
         try { speech.launch(intent) } catch (_: Exception) { status = "SPEECH INPUT NOT AVAILABLE" }
@@ -170,6 +170,17 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     fun sendMessage() {
         val prompt = message.trim()
         if (prompt.isBlank() || busy) return
+        val action = try { VoiceFeatureActions.handle(context, prompt) } catch (e: Exception) {
+            "Could not complete that action. Check the required app or permission."
+        }
+        if (action != null) {
+            val userAction = ChatLine("YOU", prompt)
+            val assistantAction = ChatLine("JARVIS", action)
+            messages.add(userAction); messages.add(assistantAction)
+            historyStore.save(userAction); historyStore.save(assistantAction)
+            message = ""; status = action; speak(action)
+            return
+        }
         message = ""
         val userLine = ChatLine("YOU", prompt)
         messages.add(userLine)
