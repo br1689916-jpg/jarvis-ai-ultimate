@@ -3,6 +3,7 @@
     android:accessibilityEventTypes="typeWindowStateChanged|typeViewScrolled|typeViewClicked"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
     android:description="@string/jarvis_accessibility_description"
     android:notificationTimeout="100"
     android:accessibilityFlags="flagDefault|flagReportViewIds" />

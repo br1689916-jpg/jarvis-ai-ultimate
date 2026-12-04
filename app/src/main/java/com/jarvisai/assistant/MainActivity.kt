@@ -1,6 +1,8 @@
 package com.jarvisai.assistant
 
 import android.os.Bundle
+import org.json.JSONArray
+import org.json.JSONObject
 import android.Manifest
 import android.os.Build
 import android.content.pm.PackageManager
@@ -76,9 +78,37 @@ class MainActivity : ComponentActivity() {
                 tts.setSpeechRate(0.92f)
             }
         }
-        val store = SecureStore(this)
+        val store = try {
+            SecureStore(this)
+        } catch (error: Exception) {
+            setContent {
+                MaterialTheme(colorScheme = darkColorScheme()) {
+                    Surface(Modifier.fillMaxSize(), color = Color(0xFF020810)) {
+                        Column(
+                            Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("JARVIS SECURE STORAGE ERROR", color = Color(0xFFFF6B7A), fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                "Encrypted local storage could not be opened. To recover, open Android App info → Storage → Clear storage, then reopen JARVIS and enter your API key again. This removes saved API keys and local chat history.",
+                                color = Color.White
+                            )
+                            Spacer(Modifier.height(18.dp))
+                            Button(onClick = {
+                                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                            }) { Text("OPEN ANDROID APP SETTINGS") }
+                        }
+                    }
+                }
+            }
+            return
+        }
         setContent {
             JarvisApp(store = store, speak = { text ->
+                val selectedLanguage = store.get("voiceLanguage", "Hindi")
+                tts.language = Locale.forLanguageTag(if (selectedLanguage == "English") "en-IN" else "hi-IN")
                 tts.setPitch(0.82f)
                 tts.setSpeechRate(0.92f)
                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
@@ -97,19 +127,24 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var provider by remember { mutableStateOf(store.get("provider", "Gemini")) }
-    var apiKey by remember { mutableStateOf(store.get("apiKey", "")) }
+    var apiKey by remember { mutableStateOf(store.get("apiKey_${provider}", store.get("apiKey", ""))) }
     var model by remember {
         mutableStateOf(
-            store.get("model", defaultModel(provider)).let {
-                if (provider == "Groq" && it == "llama-3.3-70b-versatile") "openai/gpt-oss-120b" else it
+            store.get("model_$provider", if (provider == "Gemini") store.get("model", defaultModel(provider)) else defaultModel(provider)).let {
+                when {
+                    provider == "Groq" && it == "llama-3.3-70b-versatile" -> "openai/gpt-oss-120b"
+                    provider == "Gemini" && it == "gemini-2.0-flash" -> "gemini-3.8-flash"
+                    else -> it
+                }
             }
         )
     }
-    var endpoint by remember { mutableStateOf(store.get("endpoint", "")) }
+    var endpoint by remember { mutableStateOf(store.get("endpoint_${provider}", store.get("endpoint", ""))) }
+    var voiceLanguage by remember { mutableStateOf(store.get("voiceLanguage", "Hindi")) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("SYSTEM ONLINE • READY") }
-    var wakeWordEnabled by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("READY • API NOT TESTED") }
+    val wakeWordEnabled by WakeWordService.running.collectAsState()
     val wakeWordPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -118,17 +153,14 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         if (micGranted) {
             val serviceIntent = Intent(context, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent) else context.startService(serviceIntent)
-            wakeWordEnabled = true
             status = "HEY JARVIS LISTENING IN BACKGROUND"
         } else {
-            wakeWordEnabled = false
             status = "MICROPHONE PERMISSION REQUIRED"
         }
     }
     fun toggleWakeWord() {
         if (wakeWordEnabled) {
             context.startService(Intent(context, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
-            wakeWordEnabled = false
             status = "WAKE WORD STOPPED"
         } else {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
@@ -142,11 +174,44 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             wakeWordPermission.launch(permissions.toTypedArray())
         }
     }
+    var memoryNotes by remember { mutableStateOf(PersonalMemory.load(store)) }
     var testResult by remember { mutableStateOf("") }
     var activeTab by remember { mutableStateOf("Home") }
+    var reminderItems by remember { mutableStateOf(ReminderManager.load(store)) }
+    var pendingReminder by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pending = pendingReminder
+        pendingReminder = null
+        if (granted && pending != null) {
+            ReminderManager.schedule(context, store, pending.first, pending.second)
+            reminderItems = ReminderManager.load(store)
+            status = "REMINDER SCHEDULED"
+        } else if (!granted) status = "NOTIFICATION PERMISSION REQUIRED FOR REMINDERS"
+    }
+    fun scheduleReminder(title: String, minutes: Long) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingReminder = title to minutes
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            try {
+                ReminderManager.schedule(context, store, title, minutes)
+                reminderItems = ReminderManager.load(store)
+                status = "REMINDER SCHEDULED"
+            } catch (error: Exception) {
+                status = error.message ?: "COULD NOT SCHEDULE REMINDER"
+            }
+        }
+    }
 
     val messages = remember {
-        mutableStateListOf(ChatLine("JARVIS", "नमस्ते! मैं JARVIS हूँ। अपनी API key सेट करके मुझसे बात शुरू करें।"))
+        mutableStateListOf<ChatLine>().apply {
+            addAll(ChatHistory.load(store))
+            if (isEmpty()) add(ChatLine("JARVIS", "नमस्ते! मैं JARVIS हूँ। अपनी API key सेट करके मुझसे बात शुरू करें।"))
+        }
     }
 
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -157,29 +222,65 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     fun startListening() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (voiceLanguage == "English") "en-IN" else "hi-IN")
             putExtra(RecognizerIntent.EXTRA_PROMPT, "JARVIS से बात करें")
         }
         try { speech.launch(intent) } catch (_: Exception) { status = "SPEECH INPUT NOT AVAILABLE" }
     }
 
-    fun sendMessage() {
-        val prompt = message.trim()
+    fun submitPrompt(promptText: String) {
+        val prompt = promptText.trim()
         if (prompt.isBlank() || busy) return
         message = ""
         messages.add(ChatLine("YOU", prompt))
+        ChatHistory.save(store, messages)
+        val requestProvider = provider
+        val requestKey = apiKey
+        val requestModel = model
+        val requestEndpoint = endpoint
+        val requestHistory = messages.dropLast(1).takeLast(12).toList()
         busy = true
         status = "JARVIS THINKING..."
         scope.launch {
             val answer = withContext(Dispatchers.IO) {
-                AiEngine.chat(provider, apiKey, model, endpoint, messages.dropLast(1).takeLast(12), prompt)
+                AiEngine.chat(requestProvider, requestKey, requestModel, requestEndpoint, requestHistory,
+                    PersonalMemory.enrichPrompt(store, prompt))
             }
             messages.add(ChatLine("JARVIS", answer))
+            ChatHistory.save(store, messages)
             if (!answer.startsWith("ERROR:")) speak(answer)
-            status = if (answer.startsWith("ERROR:")) "CHECK API SETTINGS" else "SYSTEM ONLINE • READY"
+            status = if (answer.startsWith("ERROR:")) "CHECK API SETTINGS" else "RESPONSE RECEIVED • READY"
             busy = false
         }
     }
+
+    fun submitImagePrompt(promptText: String, imageBase64: String) {
+        val prompt = promptText.trim()
+        if (prompt.isBlank() || imageBase64.isBlank() || busy) return
+        message = ""
+        messages.add(ChatLine("YOU", prompt))
+        ChatHistory.save(store, messages)
+        val requestProvider = provider
+        val requestKey = apiKey
+        val requestModel = model
+        val requestEndpoint = endpoint
+        val requestHistory = messages.dropLast(1).takeLast(12).toList()
+        busy = true
+        status = "JARVIS ANALYZING PHOTO..."
+        scope.launch {
+            val answer = withContext(Dispatchers.IO) {
+                AiEngine.chatWithImage(requestProvider, requestKey, requestModel, requestEndpoint, requestHistory,
+                    PersonalMemory.enrichPrompt(store, prompt), imageBase64)
+            }
+            messages.add(ChatLine("JARVIS", answer))
+            ChatHistory.save(store, messages)
+            if (!answer.startsWith("ERROR:")) speak(answer)
+            status = if (answer.startsWith("ERROR:")) "CHECK API OR VISION MODEL" else "PHOTO RESPONSE RECEIVED"
+            busy = false
+        }
+    }
+
+    fun sendMessage() = submitPrompt(message)
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Cyan, secondary = Blue, background = Navy, surface = Panel,
@@ -191,15 +292,38 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (activeTab) {
                         "Settings" -> SettingsScreen(
-                            provider, { provider = it; store.put("provider", it); model = defaultModel(it); store.put("model", model) },
-                            apiKey, { apiKey = it; store.put("apiKey", it) },
-                            model, { model = it; store.put("model", it) },
-                            endpoint, { endpoint = it; store.put("endpoint", it) },
+                            provider, { provider = it; store.put("provider", it); apiKey = store.get("apiKey_$it", ""); endpoint = store.get("endpoint_$it", ""); model = store.get("model_$it", defaultModel(it)) },
+                            apiKey, { apiKey = it; store.put("apiKey_$provider", it) },
+                            model, { model = it; store.put("model_$provider", it) },
+                            endpoint, { endpoint = it; store.put("endpoint_$provider", it) },
+                            voiceLanguage = voiceLanguage,
+                            setVoiceLanguage = { voiceLanguage = it; store.put("voiceLanguage", it) },
+                            memoryNotes = memoryNotes,
+                            onAddMemory = { note -> memoryNotes = PersonalMemory.add(store, note) },
+                            onRemoveMemory = { note -> memoryNotes = PersonalMemory.remove(store, note) },
+                            onExportData = {
+                                val export = JSONObject()
+                                    .put("chatHistory", JSONArray().also { array ->
+                                        ChatHistory.load(store).forEach { line -> array.put(JSONObject().put("who", line.who).put("text", line.text)) }
+                                    })
+                                    .put("personalMemory", JSONArray(PersonalMemory.exportJson(store)))
+                                    .toString(2)
+                                val send = Intent(Intent.ACTION_SEND).setType("application/json")
+                                    .putExtra(Intent.EXTRA_SUBJECT, "JARVIS AI data export")
+                                    .putExtra(Intent.EXTRA_TEXT, export)
+                                context.startActivity(Intent.createChooser(send, "Export JARVIS data"))
+                            },
                             testResult = testResult,
                             wakeWordEnabled = wakeWordEnabled,
                             onWakeWordToggle = { toggleWakeWord() },
                             onAccessibilitySettings = {
                                 context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            },
+                            onClearHistory = {
+                                ChatHistory.clear(store)
+                                messages.clear()
+                                messages.add(ChatLine("JARVIS", "नमस्ते! मैं JARVIS हूँ। अपनी API key सेट करके मुझसे बात शुरू करें।"))
+                                status = "CHAT HISTORY CLEARED"
                             },
                             onTest = {
                                 busy = true
@@ -213,6 +337,15 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                         )
                         "Services" -> ServicesScreen(
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
+                            onCreateEvent = {
+                                try {
+                                    val now = System.currentTimeMillis()
+                                    val eventIntent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
+                                        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, now + 3600000L)
+                                        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, now + 7200000L)
+                                    context.startActivity(eventIntent)
+                                } catch (_: Exception) { status = "CALENDAR APP NOT AVAILABLE" }
+                            },
                             onCalendar = {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)) }
                                 catch (_: Exception) { status = "CALENDAR APP NOT AVAILABLE" }
@@ -220,6 +353,19 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             onSettings = { activeTab = "Settings" }
                         )
                         "Analytics" -> AnalyticsScreen()
+                        "Reminders" -> ReminderScreen(
+                            reminders = reminderItems,
+                            onSchedule = { title, minutes -> scheduleReminder(title, minutes) },
+                            onCancel = { id ->
+                                ReminderManager.cancel(context, store, id)
+                                reminderItems = ReminderManager.load(store)
+                                status = "REMINDER CANCELLED"
+                            }
+                        )
+                        "Lens" -> JarvisLensScreen(
+                            onAsk = { activeTab = "Home"; submitPrompt(it) },
+                            onAskImage = { prompt, image -> activeTab = "Home"; submitImagePrompt(prompt, image) }
+                        )
                         "AI Tools" -> AiToolsScreen(onPrompt = { message = it; activeTab = "Home" })
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
@@ -305,10 +451,10 @@ private fun HomeScreen(
         CorePanel(busy = busy)
 
         SectionCard(title = "SYSTEM STATUS", icon = Icons.Default.MonitorHeart) {
-            StatusRow(Icons.Default.Settings, "Core System", "Optimal")
-            StatusRow(Icons.Default.Wifi, "Network", "Connected")
-            StatusRow(Icons.Default.Cloud, "AI Services • $provider", if (busy) "Working" else "Online")
-            StatusRow(Icons.Default.Security, "Security", "On device")
+            StatusRow(Icons.Default.Settings, "App interface", "Ready")
+            StatusRow(Icons.Default.Wifi, "Network", "Not checked")
+            StatusRow(Icons.Default.Cloud, "AI Services • $provider", if (busy) "Working" else "Not tested")
+            StatusRow(Icons.Default.Security, "API key storage", "Encrypted local")
         }
 
         SectionCard(title = "PERFORMANCE", icon = Icons.Default.Speed) {
@@ -317,7 +463,7 @@ private fun HomeScreen(
                 MetricTile("MEMORY", "—", Modifier.weight(1f))
                 MetricTile("STORAGE", "—", Modifier.weight(1f))
             }
-            Text("Live device metrics will be connected in a later update.", color = Muted, fontSize = 10.sp)
+            Text("CPU and total phone storage metrics are not connected yet.", color = Muted, fontSize = 10.sp)
         }
 
         SectionCard(title = "TODAY'S OVERVIEW", icon = Icons.Default.CalendarMonth) {
@@ -367,7 +513,7 @@ private fun CorePanel(busy: Boolean) {
         ).border(1.dp, Line, RoundedCornerShape(22.dp)).padding(vertical = 15.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("•  SYSTEM ONLINE  •", color = Green, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Text("•  JARVIS READY  •", color = Green, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(184.dp).scale(pulse).border(1.dp, Cyan.copy(alpha = 0.45f), CircleShape))
@@ -375,7 +521,7 @@ private fun CorePanel(busy: Boolean) {
             Image(painter = painterResource(R.drawable.jarvis_logo), contentDescription = "JARVIS AI Core", modifier = Modifier.size(126.dp).clip(CircleShape).border(2.dp, Cyan, CircleShape), contentScale = ContentScale.Crop)
         }
         Text(if (busy) "Thinking..." else "JARVIS READY", color = WhiteBlue, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-        Text(if (busy) "PROCESSING YOUR REQUEST" else "LISTENING • READY WHEN YOU ARE", color = Cyan, fontSize = 9.sp, letterSpacing = 1.sp)
+        Text(if (busy) "PROCESSING YOUR REQUEST" else "TAP MIC TO SPEAK", color = Cyan, fontSize = 9.sp, letterSpacing = 1.sp)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Cyan, modifier = Modifier.size(25.dp))
@@ -437,14 +583,70 @@ private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector
 }
 
 @Composable
-private fun ServicesScreen(onYouTube: () -> Unit, onCalendar: () -> Unit, onSettings: () -> Unit) {
+private fun ServicesScreen(onYouTube: () -> Unit, onCalendar: () -> Unit, onCreateEvent: () -> Unit, onSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("SERVICES", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("Quick access to useful actions on your phone.", color = Muted, fontSize = 12.sp)
         SectionCard("APPS & SHORTCUTS", Icons.Default.Apps) {
             QuickAction("Open YouTube", Icons.Default.PlayCircle, onYouTube, Modifier.fillMaxWidth())
             QuickAction("Open Calendar", Icons.Default.CalendarMonth, onCalendar, Modifier.fillMaxWidth())
+            QuickAction("Create Calendar Event", Icons.Default.EventAvailable, onCreateEvent, Modifier.fillMaxWidth())
             QuickAction("AI Settings", Icons.Default.Settings, onSettings, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+
+@Composable
+private fun ReminderScreen(
+    reminders: List<JarvisReminder>,
+    onSchedule: (String, Long) -> Unit,
+    onCancel: (String) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var minutes by remember { mutableStateOf("10") }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("JARVIS REMINDERS", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Create reminders that can notify you while JARVIS is closed. Notification permission is required.", color = Muted, fontSize = 12.sp)
+        SectionCard("NEW REMINDER", Icons.Default.AddAlert) {
+            OutlinedTextField(
+                value = title, onValueChange = { title = it.take(160) },
+                modifier = Modifier.fillMaxWidth(), label = { Text("What should I remind you about?") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = minutes, onValueChange = { value -> if (value.all { it.isDigit() } && value.length <= 6) minutes = value },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Remind me in how many minutes?") },
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    val delay = minutes.toLongOrNull()
+                    if (title.isNotBlank() && delay != null && delay in 1..525600) {
+                        onSchedule(title, delay)
+                        title = ""
+                    }
+                },
+                enabled = title.isNotBlank() && (minutes.toLongOrNull() ?: 0L) in 1..525600,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("SCHEDULE REMINDER") }
+            Text("WorkManager schedules the reminder. Battery saver and Doze mode may delay delivery.", color = Muted, fontSize = 10.sp)
+        }
+        SectionCard("UPCOMING REMINDERS", Icons.Default.Notifications) {
+            if (reminders.isEmpty()) Text("No upcoming reminders.", color = Muted, fontSize = 12.sp)
+            reminders.forEach { reminder ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(reminder.title, color = WhiteBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(reminder.dueAtMillis)), color = Muted, fontSize = 10.sp)
+                    }
+                    TextButton(onClick = { onCancel(reminder.id) }) { Text("CANCEL", color = Color(0xFFFF7185)) }
+                }
+                Divider(color = Line)
+            }
         }
     }
 }
@@ -486,13 +688,68 @@ private fun SettingsScreen(
     apiKey: String, setApiKey: (String) -> Unit,
     model: String, setModel: (String) -> Unit,
     endpoint: String, setEndpoint: (String) -> Unit,
+    voiceLanguage: String, setVoiceLanguage: (String) -> Unit,
+    memoryNotes: List<String>, onAddMemory: (String) -> Unit, onRemoveMemory: (String) -> Unit, onExportData: () -> Unit,
     testResult: String, wakeWordEnabled: Boolean, onWakeWordToggle: () -> Unit,
     onAccessibilitySettings: () -> Unit,
+    onClearHistory: () -> Unit,
     onTest: () -> Unit, busy: Boolean
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("AI CONFIGURATION", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         SettingsPanel(provider, setProvider, apiKey, setApiKey, model, setModel, endpoint, setEndpoint, testResult, onTest, busy)
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            var languageExpanded by remember { mutableStateOf(false) }
+            Text("VOICE LANGUAGE", color = Cyan, fontWeight = FontWeight.Bold)
+            Box {
+                OutlinedButton(onClick = { languageExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Voice input and speech: $voiceLanguage")
+                }
+                DropdownMenu(expanded = languageExpanded, onDismissRequest = { languageExpanded = false }) {
+                    listOf("Hindi", "Hinglish", "English").forEach { language ->
+                        DropdownMenuItem(text = { Text(language) }, onClick = { setVoiceLanguage(language); languageExpanded = false })
+                    }
+                }
+            }
+            Text("Hinglish currently uses the Hindi recognition locale; recognition of English words depends on your Android speech provider and is not guaranteed to be fully bilingual. The spoken voice depends on voices installed on Android. Restart background listening after changing this setting.", color = Muted, fontSize = 10.sp)
+        }
+        var showClearHistoryDialog by remember { mutableStateOf(false) }
+        var showAccessibilityDisclosure by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("LOCAL DATA", color = Cyan, fontWeight = FontWeight.Bold)
+            Text("Clear the locally saved conversation history. This does not cancel your AI provider account or delete data held by that provider.", color = Muted, fontSize = 11.sp)
+            OutlinedButton(onClick = onExportData, modifier = Modifier.fillMaxWidth()) { Text("EXPORT JARVIS DATA") }
+            OutlinedButton(onClick = { showClearHistoryDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("CLEAR CHAT HISTORY") }
+        }
+        if (showClearHistoryDialog) {
+            AlertDialog(
+                onDismissRequest = { showClearHistoryDialog = false },
+                title = { Text("Clear chat history?") },
+                text = { Text("This permanently removes JARVIS conversation history stored on this phone.") },
+                confirmButton = {
+                    TextButton(onClick = { onClearHistory(); showClearHistoryDialog = false }) { Text("CLEAR") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearHistoryDialog = false }) { Text("CANCEL") }
+                }
+            )
+        }
+
+        var memoryDraft by remember { mutableStateOf("") }
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("PERSONAL MEMORY", color = Cyan, fontWeight = FontWeight.Bold)
+            Text("Only save notes you choose. Saved notes are encrypted on this phone and included in AI requests when relevant.", color = Muted, fontSize = 11.sp)
+            OutlinedTextField(value = memoryDraft, onValueChange = { memoryDraft = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("Save a preference or useful fact") })
+            Button(onClick = { onAddMemory(memoryDraft); memoryDraft = "" }, enabled = memoryDraft.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("SAVE TO MEMORY") }
+            if (memoryNotes.isEmpty()) Text("No saved personal notes.", color = Muted, fontSize = 11.sp)
+            memoryNotes.forEach { note ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(note, color = WhiteBlue, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onRemoveMemory(note) }) { Text("DELETE", color = Color(0xFFFF7185)) }
+                }
+                Divider(color = Line)
+            }
+        }
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("HEY JARVIS • HOME SCREEN MODE", color = Cyan, fontWeight = FontWeight.Bold)
             Text("Say Hey Jarvis from your Home Screen. A floating assistant panel will listen and speak the AI reply.", color = WhiteBlue, fontSize = 12.sp)
@@ -500,12 +757,29 @@ private fun SettingsScreen(
                 Text(if (wakeWordEnabled) "STOP BACKGROUND LISTENING" else "ENABLE HEY JARVIS")
             }
             Text("Requires microphone and Display over other apps permission. Android shows a listening notification.", color = Muted, fontSize = 10.sp)
-            OutlinedButton(onClick = onAccessibilitySettings, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { showAccessibilityDisclosure = true }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Accessibility, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("ENABLE JARVIS ACCESSIBILITY")
             }
             Text("Enable JARVIS AI in Android Accessibility settings to allow voice-requested Back, Home, scroll and visible-button tap actions.", color = Muted, fontSize = 10.sp)
+        }
+        if (showAccessibilityDisclosure) {
+            AlertDialog(
+                onDismissRequest = { showAccessibilityDisclosure = false },
+                title = { Text("Accessibility permission") },
+                text = { Text("This permission allows JARVIS to read visible screen content and perform navigation, scrolling and selected visible-button actions. Do not use it on banking, payment, password or OTP screens. Sensitive button taps are blocked, but you remain responsible for reviewing every action. Enable it only if you understand and accept this access.") },
+                confirmButton = {
+                    TextButton(onClick = { showAccessibilityDisclosure = false; onAccessibilitySettings() }) { Text("CONTINUE") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAccessibilityDisclosure = false }) { Text("CANCEL") }
+                }
+            )
+        }
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("PRIVACY & PERMISSIONS", color = Cyan, fontWeight = FontWeight.Bold)
+            Text("Voice input uses the microphone. Background listening stays on only while you enable it and can be stopped from the floating panel or notification. OCR runs on-device. Prompts and photos are sent to the selected AI provider only when you choose Ask JARVIS. Accessibility can inspect visible screen content. Use the clear-history control to remove local chat history.", color = Muted, fontSize = 11.sp)
         }
     }
 }
@@ -525,7 +799,7 @@ private fun SettingsPanel(
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Provider: $provider") }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 listOf("Gemini", "OpenAI", "Claude", "Groq", "OpenRouter", "DeepSeek", "Custom OpenAI-compatible").forEach { option ->
-                    DropdownMenuItem(text = { Text(option) }, onClick = { setProvider(option); setModel(defaultModel(option)); expanded = false })
+                    DropdownMenuItem(text = { Text(option) }, onClick = { setProvider(option); expanded = false })
                 }
             }
         }
@@ -538,7 +812,7 @@ private fun SettingsPanel(
         if (testResult.isNotBlank()) {
             Text(testResult, color = if (testResult.startsWith("CONNECTION SUCCESS")) Green else Color(0xFFFF6B7A), fontSize = 12.sp)
         }
-        Text("API key आपके डिवाइस पर सेव रहती है।", color = Muted, fontSize = 11.sp)
+        Text("हर provider की API key अलग encrypted storage में रखी जाती है। Custom API URL केवल HTTPS पर स्वीकार होगा। Custom URL पर API key उसी server को भेजी जाएगी—केवल भरोसेमंद server का URL डालें।", color = Muted, fontSize = 11.sp)
     }
 }
 
@@ -573,7 +847,9 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
     val items = listOf(
         Triple("Home", Icons.Default.Home, "Home"),
         Triple("Services", Icons.Default.Apps, "Services"),
+        Triple("Reminders", Icons.Default.NotificationsActive, "Reminders"),
         Triple("Analytics", Icons.Default.ShowChart, "Analytics"),
+        Triple("Lens", Icons.Default.CameraAlt, "JARVIS Lens"),
         Triple("AI Tools", Icons.Default.Psychology, "AI Tools"),
         Triple("Settings", Icons.Default.Settings, "Settings")
     )
@@ -589,14 +865,14 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(item.second, contentDescription = item.third, tint = if (selected) Cyan else Muted, modifier = Modifier.size(20.dp))
-                Text(item.first, color = if (selected) Cyan else Muted, fontSize = 8.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                Text(item.first, color = if (selected) Cyan else Muted, fontSize = 7.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
             }
         }
     }
 }
 
 private fun defaultModel(provider: String): String = when (provider) {
-    "Gemini" -> "gemini-2.0-flash"
+    "Gemini" -> "gemini-3.8-flash"
     "OpenAI" -> "gpt-4o-mini"
     "Claude" -> "claude-3-5-haiku-latest"
     "Groq" -> "openai/gpt-oss-120b"

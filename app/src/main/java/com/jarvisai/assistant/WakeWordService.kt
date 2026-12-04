@@ -23,6 +23,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -32,6 +34,7 @@ import androidx.core.app.ServiceCompat
 import com.openwakeword.OpenWakeWord
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class WakeWordService : Service() {
     private var detector: OpenWakeWord? = null
@@ -42,20 +45,29 @@ class WakeWordService : Service() {
     private var windowManager: WindowManager? = null
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
+    @Volatile private var active = false
+    private var speechLocale = "hi-IN"
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        speechLocale = try {
+            if (SecureStore(this).get("voiceLanguage", "Hindi") == "English") "en-IN" else "hi-IN"
+        } catch (_: Exception) { "hi-IN" }
         tts = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
-                tts?.language = Locale("hi", "IN")
+                tts?.language = Locale.forLanguageTag(speechLocale)
                 tts?.setPitch(0.82f)
                 tts?.setSpeechRate(0.92f)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) { main.postDelayed({ startDetector() }, 800) }
-                    override fun onError(utteranceId: String?) { main.post { startDetector() } }
+                    override fun onDone(utteranceId: String?) {
+                        if (active) main.postDelayed({ if (active) startDetector() }, 800)
+                    }
+                    override fun onError(utteranceId: String?) {
+                        if (active) main.post { if (active) startDetector() }
+                    }
                 })
             }
         }
@@ -63,30 +75,49 @@ class WakeWordService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            stopEverything()
+            return START_NOT_STICKY
+        }
+        active = true
+        isRunning = true
+        running.value = true
+        try {
+            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                updateNotification("Microphone permission is required. Open JARVIS to enable it.")
+                active = false
+                isRunning = false
+                running.value = false
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            val n = notification("JARVIS background assistant is starting")
+            if (Build.VERSION.SDK_INT >= 29) {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, n,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else startForeground(NOTIFICATION_ID, n)
+            startDetector()
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not start foreground microphone service", e)
+            active = false
+            isRunning = false
+            running.value = false
             stopDetector()
             stopRecognizer()
             removeOverlay()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
-            return START_NOT_STICKY
         }
-        startDetector()
         return START_STICKY
     }
 
     private fun startDetector() {
-        if (detector != null) return
+        if (!active || detector != null) return
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-            updateNotification("Allow Display over other apps in JARVIS settings")
+            updateNotification("Overlay permission is off. Background listening stopped. Enable overlay permission and start again.")
+            stopEverything()
             return
         }
         try {
-            val n = notification("Listening for Hey Jarvis")
-            if (Build.VERSION.SDK_INT >= 29) {
-                ServiceCompat.startForeground(this, NOTIFICATION_ID, n,
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            } else startForeground(NOTIFICATION_ID, n)
-
             // Show the floating assistant as soon as the user enables Home Screen mode.
             // Do not wait for the wake-word model to detect "Hey Jarvis".
             showOverlay("JARVIS ready • Say Hey Jarvis or tap TALK")
@@ -97,10 +128,13 @@ class WakeWordService : Service() {
                 .setDebounceMs(5000L)
                 .build()
             detector?.start {
-                stopDetector()
-                showOverlay("Hey! I'm listening…")
-                updateNotification("Hey Jarvis detected • Listening")
-                startCommandRecognition()
+                main.post {
+                    if (!active) return@post
+                    stopDetector()
+                    showOverlay("Hey! I'm listening…")
+                    updateNotification("Hey Jarvis detected • Listening")
+                    startCommandRecognition()
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Wake word startup failed", e)
@@ -126,7 +160,11 @@ class WakeWordService : Service() {
         val logoParams = LinearLayout.LayoutParams(52, 52).apply { rightMargin = 12 }
         header.addView(logo, logoParams)
         val title = TextView(this).apply { text = "JARVIS AI"; textSize = 17f; setTextColor(Color.CYAN) }
-        val close = Button(this).apply { text = "X"; setOnClickListener { removeOverlay(); main.postDelayed({ startDetector() }, 500) } }
+        val close = Button(this).apply {
+            text = "STOP"
+            contentDescription = "Stop JARVIS background listening"
+            setOnClickListener { stopEverything() }
+        }
         header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(close)
         statusView = TextView(this).apply { text = message; textSize = 14f; setTextColor(Color.WHITE); setPadding(0, 12, 0, 12) }
@@ -172,6 +210,7 @@ class WakeWordService : Service() {
     }
 
     private fun startCommandRecognition() {
+        if (!active) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             statusView?.text = "Speech recognition unavailable on this device."
             main.postDelayed({ startDetector() }, 2500)
@@ -188,11 +227,13 @@ class WakeWordService : Service() {
                     override fun onBufferReceived(buffer: ByteArray?) {}
                     override fun onEndOfSpeech() { statusView?.text = "Thinking…" }
                     override fun onError(error: Int) {
+                        if (!active) return
                         stopRecognizer()
                         statusView?.text = "Couldn't hear that. Tap TALK to retry."
                         main.postDelayed({ startDetector() }, 2500)
                     }
                     override fun onResults(results: android.os.Bundle?) {
+                        if (!active) return
                         val query = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                         stopRecognizer()
                         if (query.isBlank()) { statusView?.text = "No speech detected."; main.postDelayed({ startDetector() }, 1800); return }
@@ -204,8 +245,8 @@ class WakeWordService : Service() {
                 })
                 val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLocale)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechLocale)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 }
                 startListening(speechIntent)
@@ -223,6 +264,27 @@ class WakeWordService : Service() {
             "open", "launch", "start", "kholo", "khol do", "kholna", "chalao",
             "खोलो", "खोल दो", "खोलना", "खोलिए", "चालू करो", "चलाओ", "ओपन"
         )
+        val playQuery = when {
+            q.startsWith("play ") -> q.removePrefix("play ")
+            q.startsWith("youtube par ") -> q.removePrefix("youtube par ")
+            q.startsWith("youtube pe ") -> q.removePrefix("youtube pe ")
+            q.startsWith("गाना चलाओ ") -> q.removePrefix("गाना चलाओ ")
+            q.startsWith("गाना बजाओ ") -> q.removePrefix("गाना बजाओ ")
+            else -> ""
+        }.removeSuffix(" on youtube").removeSuffix(" youtube par").removeSuffix(" chalao").removeSuffix(" चलाओ").trim()
+        if (playQuery.isNotBlank() && playQuery != "youtube") {
+            try {
+                val searchUrl = "https://www.youtube.com/results?search_query=" + android.net.Uri.encode(playQuery)
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(searchUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                statusView?.text = "Showing YouTube results for: $playQuery"
+                main.postDelayed({ if (active) startDetector() }, 1800)
+                return true
+            } catch (e: Exception) {
+                statusView?.text = "Could not open YouTube search"
+                main.postDelayed({ if (active) startDetector() }, 1800)
+                return true
+            }
+        }
         data class AppTarget(val aliases: List<String>, val packageName: String, val fallbackUrl: String = "")
         val apps = listOf(
             AppTarget(listOf("instagram", "इंस्टाग्राम"), "com.instagram.android", "https://www.instagram.com"),
@@ -262,8 +324,37 @@ class WakeWordService : Service() {
                 } catch (e: Exception) {
                     statusView?.text = "Could not open " + app.aliases.first()
                 }
-                main.postDelayed({ startDetector() }, 1800)
+                main.postDelayed({ if (active) startDetector() }, 1800)
                 return true
+            }
+
+            // Fall back to the launcher list so apps outside the built-in aliases can open too.
+            val targetText = openWords.fold(q) { text, word -> text.replace(word, " ") }
+                .replace(Regex("\\s+"), " ").trim()
+            if (targetText.length >= 3) {
+                val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val matchedPackages = packageManager.queryIntentActivities(launcherIntent, 0)
+                    .filter { info ->
+                        val label = info.loadLabel(packageManager).toString().lowercase(Locale.ROOT).trim()
+                        label.length >= 3 && (targetText.contains(label) || label.contains(targetText))
+                    }
+                    .mapNotNull { it.activityInfo?.packageName }
+                    .distinct()
+                if (matchedPackages.size == 1) {
+                    val launchIntent = packageManager.getLaunchIntentForPackage(matchedPackages.first())
+                    if (launchIntent != null) {
+                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(launchIntent)
+                        statusView?.text = "Opening installed app"
+                        main.postDelayed({ if (active) startDetector() }, 1800)
+                        return true
+                    }
+                } else if (matchedPackages.size > 1) {
+                    statusView?.text = "More than one app matches. Please say its full name."
+                    tts?.speak("एक से अधिक ऐप मिले। कृपया पूरा नाम बोलें।", TextToSpeech.QUEUE_FLUSH, null, "jarvis-app-ambiguous")
+                    main.postDelayed({ if (active) startDetector() }, 1800)
+                    return true
+                }
             }
         }
         val actionResult = JarvisAccessibilityService.instance?.runVoiceCommand(raw)
@@ -277,17 +368,22 @@ class WakeWordService : Service() {
     }
 
     private fun askAi(query: String) {
+        if (!active) return
         if (handleDeviceCommand(query)) return
         worker.execute {
             val store = SecureStore(this)
+            val provider = store.get("provider", "Gemini")
+            val history = ChatHistory.load(store)
             val answer = AiEngine.chat(
-                store.get("provider", "Gemini"),
-                store.get("apiKey", ""),
-                store.get("model", "gemini-2.0-flash"),
-                store.get("endpoint", ""),
-                emptyList(), query
+                provider,
+                store.get("apiKey_$provider", store.get("apiKey", "")),
+                store.get("model_$provider", if (provider == "Gemini") store.get("model", "gemini-3.8-flash") else defaultModelFor(provider)),
+                store.get("endpoint_$provider", store.get("endpoint", "")),
+                history, PersonalMemory.enrichPrompt(store, query)
             )
+            ChatHistory.save(store, history + ChatLine("YOU", query) + ChatLine("JARVIS", answer))
             main.post {
+                if (!active) return@post
                 statusView?.text = answer
                 if (answer.startsWith("ERROR:")) {
                     tts?.speak("API settings check kijiye.", TextToSpeech.QUEUE_FLUSH, null, "jarvis-error")
@@ -298,6 +394,16 @@ class WakeWordService : Service() {
                 }
             }
         }
+    }
+
+    private fun defaultModelFor(provider: String): String = when (provider) {
+        "Gemini" -> "gemini-3.8-flash"
+        "OpenAI" -> "gpt-4o-mini"
+        "Claude" -> "claude-3-5-haiku-latest"
+        "Groq" -> "openai/gpt-oss-120b"
+        "OpenRouter" -> "openai/gpt-4o-mini"
+        "DeepSeek" -> "deepseek-chat"
+        else -> "your-model-name"
     }
 
     private fun stopRecognizer() {
@@ -316,6 +422,18 @@ class WakeWordService : Service() {
         statusView = null
     }
 
+    private fun stopEverything() {
+        active = false
+        isRunning = false
+        running.value = false
+        main.removeCallbacksAndMessages(null)
+        stopDetector()
+        stopRecognizer()
+        removeOverlay()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     private fun updateNotification(text: String) {
         try { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text)) } catch (_: Exception) {}
     }
@@ -323,10 +441,14 @@ class WakeWordService : Service() {
     private fun notification(text: String): Notification {
         val open = Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP }
         val pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val stop = Intent(this, WakeWordService::class.java).setAction(ACTION_STOP)
+        val stopPi = PendingIntent.getService(this, 1, stop, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("JARVIS AI").setContentText(text)
-            .setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true)
+            .setContentIntent(pi)
+            .addAction(android.R.drawable.ic_media_pause, "Stop listening", stopPi)
+            .setOngoing(true).setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW).build()
     }
 
@@ -338,6 +460,10 @@ class WakeWordService : Service() {
     }
 
     override fun onDestroy() {
+        active = false
+        isRunning = false
+        running.value = false
+        main.removeCallbacksAndMessages(null)
         stopDetector()
         stopRecognizer()
         removeOverlay()
@@ -351,6 +477,9 @@ class WakeWordService : Service() {
     companion object {
         const val ACTION_START = "com.jarvisai.assistant.WAKE_START"
         const val ACTION_STOP = "com.jarvisai.assistant.WAKE_STOP"
+        @Volatile var isRunning: Boolean = false
+            private set
+        val running = MutableStateFlow(false)
         private const val TAG = "WakeWordService"
         private const val CHANNEL_ID = "jarvis_wake_word"
         private const val NOTIFICATION_ID = 4107

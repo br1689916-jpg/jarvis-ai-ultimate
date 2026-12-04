@@ -20,10 +20,10 @@ android {
         applicationId = "com.jarvisai.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
-        // Redmi 14C 5G is an ARM64 device; avoid shipping unused ABIs.
+        versionCode = 5
+        versionName = "1.2.0"
         ndk { abiFilters.add("arm64-v8a") }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -40,14 +40,24 @@ android {
     buildTypes {
         getByName("debug") {
             isDebuggable = true
-        }
-        getByName("release") {
+            // Keep the debug build easy to inspect; the optimized variant below is minified.
             isMinifyEnabled = false
             isShrinkResources = false
-            // A release build is signed only with the owner's private upload key.
-            if (hasReleaseSigning) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+        }
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+        }
+        create("optimized") {
+            initWith(getByName("release"))
+            // Installable test build signed with the standard debug key; not a public release.
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
         }
     }
 
@@ -57,6 +67,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 dependencies {
@@ -67,8 +78,12 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.github.msnilsen:openwakeword-android:0.1.0")
+    testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
