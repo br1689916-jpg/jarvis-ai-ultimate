@@ -3,3 +3,6 @@
 -keep class ai.onnxruntime.** { *; }
 -keepclasseswithmembernames class * { native <methods>; }
 -keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
+
+# WorkManager instantiates this worker by class name.
+-keep class com.jarvisai.assistant.ReminderWorker { *; }
