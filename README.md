@@ -1,20 +1,29 @@
 # JARVIS AI Ultimate — Android
 
-Android source MVP for a personal AI assistant. This branch adds a JARVIS Lens OCR workflow and hardens core provider/history/storage paths. It is not yet a fully autonomous assistant or a production release.
+Android MVP for a personal AI assistant. It is not a fully autonomous assistant or a production release.
 
-## Current capabilities in this branch
-- Compose dashboard, chat, settings and AI tools
-- Configurable Gemini, OpenAI-compatible providers, Claude, Groq, OpenRouter, DeepSeek and custom endpoint
-- Conversation context sent to supported text chat endpoints
-- Gemini API key sent in the `x-goog-api-key` header, not the URL
-- Encrypted preferences fail closed if Android Keystore encryption cannot be initialized
-- Encrypted local conversation history (last 100 messages)
-- Hindi/English camera OCR with ML Kit Latin and Devanagari recognizers
-- User can review/edit OCR text before choosing to send it to the configured AI provider
-- Existing opt-in floating assistant, foreground listening notification and accessibility actions remain user-enabled Android features
+## Implemented in this branch
+- Jetpack Compose dashboard, chat, settings and AI tools
+- Configurable Gemini, OpenAI, Claude, Groq, OpenRouter, DeepSeek and custom OpenAI-compatible endpoints
+- Provider-specific API keys, model IDs and endpoint settings
+- Encrypted local preferences and encrypted conversation history (up to 60 messages, bounded message size)
+- Gemini API key sent in the `x-goog-api-key` header
+- Hindi, Hinglish and English speech-language setting (Hinglish uses Hindi recognition)
+- Opt-in background wake-word service, floating assistant, foreground notification Stop action and reactive service status
+- Floating panel Stop button now stops the service instead of restarting the detector
+- Voice commands for Back/Home/Recents, notifications, quick settings, swipe and scroll
+- Automatic taps on common sensitive labels (delete/send/pay/call/allow, etc.) are blocked
+- Voice launch for built-in app aliases and matching installed launcher apps
+- YouTube voice search opens search results; it does not bypass YouTube controls or guarantee automatic playback
+- JARVIS Lens: full-resolution camera capture and gallery image selection
+- On-device Latin and Devanagari OCR with editable recognized text
+- Optional compressed photo upload to the selected AI provider for image understanding; the chosen model must support vision
+- User-controlled local chat-history clearing
+- Accessibility disclosure and privacy/permission summary in Settings
+- Recovery guidance if encrypted local storage cannot be opened
 
 ## JARVIS Lens
-Open the **Lens** tab, tap **Open Camera & Scan**, capture a page, then review/edit the recognized text and tap **Ask JARVIS**. OCR runs locally on the device. The recognized text is sent to the configured AI provider only after the user taps Ask JARVIS. This first Lens version reads printed text; it does not yet identify arbitrary objects or interpret a photo without OCR.
+Open the **Lens** tab and capture a photo or choose one from Gallery. OCR runs on-device. You can review/edit recognized text and send it to JARVIS. You can also explicitly choose **Ask JARVIS to understand the photo**; the photo is compressed before it is sent to the configured provider. Photo vision works only if the selected provider/model supports image input.
 
 ## Build
 Requirements: JDK 17, Gradle 8.9, Android SDK Platform 35 and Build Tools 35.0.0.
@@ -26,25 +35,25 @@ gradle wrapper --gradle-version 8.9
 
 Debug APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
-The GitHub Actions workflow builds the debug APK on pull requests, pushes to main/master and manual dispatch. Download the artifact named `JARVIS-AI-debug-APK` from the workflow run.
+GitHub Actions uploads an artifact named `JARVIS-AI-debug-APK`. A successful build means compilation and packaging succeeded; it does not prove the APK has been tested on a physical phone.
 
-## API and privacy notes
-- Each provider requires its own valid key, enabled account and quota.
-- Model IDs can change; update Model ID in Settings.
-- API keys are stored using AndroidX encrypted preferences. If secure storage initialization fails, JARVIS will not silently write keys to plain preferences.
-- A key stored in a mobile client is not fully protected against a compromised device. For public distribution, move provider requests to a backend.
-- Camera OCR is local. Text is sent to the AI provider only when the user chooses Ask JARVIS.
-- Always-on listening, overlay and Accessibility actions depend on Android permissions, foreground-service rules, OEM battery settings and explicit user opt-in. They are not guaranteed on every device.
-- Accessibility actions are limited to supported navigation, scrolling and visible UI controls. JARVIS does not get unrestricted control of Android.
+## Security and privacy limitations
+- API keys are encrypted locally, but a key inside a mobile client is not fully protected on a compromised/rooted device. A backend proxy is recommended for public distribution.
+- Custom API endpoints receive the API key. Only enter a server you trust. HTTPS and DNS address checks are safeguards, not a complete guarantee against malicious servers or DNS rebinding.
+- Accessibility can inspect visible screen content and perform supported UI actions. Known sensitive button labels are blocked, but this is not a complete security boundary. Do not enable it on banking, payment, password or OTP screens.
+- Microphone listening is opt-in and runs as a foreground service with a persistent notification. Android/OEM battery management can still stop or restrict it.
+- Prompts and optional photos are sent to the selected AI provider when you submit them. Provider-side retention is governed by that provider.
+- Clearing chat history removes local JARVIS history only; it cannot delete data already sent to an AI provider.
+- A complete public privacy policy and data export feature are not included yet.
 
 ## Not yet complete / must be tested
-- Full object/image understanding in Lens (vision API upload)
-- Robust camera preview/gallery import and scan history management
-- Persistent memory summaries, reminders and notifications
-- User-selectable Hindi/English/Hinglish speech recognition and TTS voice
-- Action confirmation and command validation for sensitive operations
-- Automated unit/integration tests and real Redmi 14C 5G device tests
-- Signed release APK; a private signing keystore must be configured by the owner
-- Privacy policy, data export/deletion controls and production backend
+- Persistent personal memory, reminders and scheduled notifications
+- Scan history and full data export/delete controls
+- Guaranteed male TTS voice selection; actual voice depends on Android's installed TTS engine
+- Robust structured action proposals and user confirmation for all sensitive actions
+- Automated unit/integration tests and physical Redmi 14C 5G testing
+- Battery/performance testing under real OEM background restrictions
+- Signed release APK; the owner must configure and securely retain a private signing keystore
+- Production backend, public privacy policy and release compliance review
 
-Do not treat a successful CI compile as proof of device-level functionality. Test permissions, camera OCR, API providers, background mode and accessibility actions on the target phone.
+Do not treat a successful CI compile as proof of device-level functionality. Test API calls, vision-model compatibility, camera capture, permissions, wake word, overlay, notification stop, Accessibility and battery behavior on the target phone before relying on it.
