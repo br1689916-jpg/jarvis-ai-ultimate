@@ -101,10 +101,15 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var model by remember {
         mutableStateOf(
             store.get("model", defaultModel(provider)).let {
-                if (provider == "Groq" && it == "llama-3.3-70b-versatile") "openai/gpt-oss-120b" else it
+                when {
+                    provider == "Gemini" && it in setOf("gemini-2.0-flash", "gemini-2.0-flash-001") -> defaultModel(provider)
+                    provider == "Groq" && it == "llama-3.3-70b-versatile" -> "openai/gpt-oss-120b"
+                    else -> it
+                }
             }
         )
     }
+    if (store.get("model", model) != model) store.put("model", model)
     var endpoint by remember { mutableStateOf(store.get("endpoint", "")) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -616,7 +621,7 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
 }
 
 private fun defaultModel(provider: String): String = when (provider) {
-    "Gemini" -> "gemini-2.0-flash"
+    "Gemini" -> "gemini-3.8-flash"
     "OpenAI" -> "gpt-4o-mini"
     "Claude" -> "claude-3-5-haiku-latest"
     "Groq" -> "openai/gpt-oss-120b"
