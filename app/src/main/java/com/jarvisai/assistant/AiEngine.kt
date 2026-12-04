@@ -10,41 +10,56 @@ import java.util.concurrent.TimeUnit
 
 object AiEngine {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(25, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+        .connectTimeout(20, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
-    fun test(provider: String, key: String, model: String, endpoint: String): String {
-        return try {
+    fun test(provider: String, key: String, model: String, endpoint: String): String =
+        try {
             request(provider, key, model, endpoint, emptyList(), "Reply with exactly: CONNECTION_OK")
             "CONNECTION SUCCESS • $provider"
-        } catch (e: Exception) { "CONNECTION FAILED: ${e.message ?: "Unknown error"}" }
-    }
+        } catch (e: Exception) { "CONNECTION FAILED: ${safeError(e)}" }
 
-    fun chat(provider: String, key: String, model: String, endpoint: String, history: List<ChatLine>, prompt: String): String {
-        return try { request(provider, key, model, endpoint, history, prompt) }
-        catch (e: Exception) { "ERROR: ${e.message ?: "Request failed"}" }
-    }
+    fun chat(provider: String, key: String, model: String, endpoint: String,
+             history: List<ChatLine>, prompt: String): String =
+        try { request(provider, key, model, endpoint, history, prompt) }
+        catch (e: Exception) { "ERROR: ${safeError(e)}" }
 
     private fun request(provider: String, key: String, model: String, endpoint: String,
                         history: List<ChatLine>, prompt: String): String {
         require(key.isNotBlank()) { "API key is empty" }
+        require(model.isNotBlank() && model.length <= 120 && !model.any { it.isWhitespace() || it == '?' || it == '#' }) { "Invalid model name" }
+        if (provider == "Gemini") require(model.matches(Regex("[A-Za-z0-9._-]+"))) { "Invalid Gemini model name" }
+        val builder = Request.Builder()
         val url: String
         val body: JSONObject
-        val builder = Request.Builder()
+
         when (provider) {
             "Gemini" -> {
-                url = (if (endpoint.isNotBlank()) endpoint.trimEnd('/') else "https://generativelanguage.googleapis.com") +
-                    "/v1beta/models/$model:generateContent?key=$key"
-                val parts = JSONArray().put(JSONObject().put("text", prompt))
-                body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts)))
-                builder.header("Content-Type", "application/json")
+                val base = (endpoint.ifBlank { "https://generativelanguage.googleapis.com" }).trimEnd('/')
+                require(base.startsWith("https://", true)) { "API endpoint must use HTTPS" }
+                url = "$base/v1beta/models/$model:generateContent"
+                val contents = JSONArray()
+                history.dropWhile { it.who != "YOU" }.takeLast(20).forEach { line ->
+                    contents.put(JSONObject().put("role", if (line.who == "YOU") "user" else "model")
+                        .put("parts", JSONArray().put(JSONObject().put("text", line.text))))
+                }
+                contents.put(JSONObject().put("role", "user")
+                    .put("parts", JSONArray().put(JSONObject().put("text", prompt))))
+                body = JSONObject().put("contents", contents)
+                builder.header("x-goog-api-key", key)
             }
             "Claude" -> {
-                url = if (endpoint.isNotBlank()) endpoint else "https://api.anthropic.com/v1/messages"
-                val msgs = JSONArray().put(JSONObject().put("role", "user").put("content", prompt))
-                body = JSONObject().put("model", model).put("max_tokens", 1024).put("messages", msgs)
+                url = endpoint.ifBlank { "https://api.anthropic.com/v1/messages" }
+                require(url.startsWith("https://", true)) { "API endpoint must use HTTPS" }
+                val msgs = JSONArray()
+                history.dropWhile { it.who != "YOU" }.takeLast(20).forEach { line ->
+                    msgs.put(JSONObject().put("role", if (line.who == "YOU") "user" else "assistant")
+                        .put("content", line.text))
+                }
+                msgs.put(JSONObject().put("role", "user").put("content", prompt))
+                body = JSONObject().put("model", model).put("max_tokens", 2048).put("messages", msgs)
                 builder.header("x-api-key", key).header("anthropic-version", "2023-06-01")
-                    .header("anthropic-dangerous-direct-browser-access", "true")
             }
             else -> {
                 val base = when (provider) {
@@ -55,18 +70,31 @@ object AiEngine {
                     else -> endpoint
                 }
                 require(base.isNotBlank()) { "Custom API URL required" }
+                require(base.startsWith("https://", true)) { "API endpoint must use HTTPS" }
                 url = if (base.endsWith("/chat/completions")) base else base.trimEnd('/') + "/chat/completions"
                 val msgs = JSONArray()
-                history.forEach { msgs.put(JSONObject().put("role", if (it.who == "YOU") "user" else "assistant").put("content", it.text)) }
+                history.dropWhile { it.who != "YOU" }.takeLast(20).forEach { line ->
+                    msgs.put(JSONObject().put("role", if (line.who == "YOU") "user" else "assistant")
+                        .put("content", line.text))
+                }
                 msgs.put(JSONObject().put("role", "user").put("content", prompt))
                 body = JSONObject().put("model", model).put("messages", msgs).put("temperature", 0.7)
                 builder.header("Authorization", "Bearer $key")
             }
         }
-        val req = builder.url(url).post(body.toString().toRequestBody(jsonType)).build()
-        client.newCall(req).execute().use { response ->
+
+        val request = builder.url(url).header("Accept", "application/json")
+            .post(body.toString().toRequestBody(jsonType)).build()
+        client.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}: ${raw.take(350)}")
+            if (!response.isSuccessful) {
+                throw IllegalStateException(when (response.code) {
+                    401, 403 -> "Authentication failed. Check API key and provider permissions."
+                    429 -> "Provider rate limit reached. Wait and retry."
+                    in 500..599 -> "AI provider is temporarily unavailable."
+                    else -> "AI provider returned HTTP ${response.code}."
+                })
+            }
             val obj = JSONObject(raw)
             return when (provider) {
                 "Gemini" -> obj.getJSONArray("candidates").getJSONObject(0)
@@ -76,4 +104,7 @@ object AiEngine {
             }
         }
     }
+
+    private fun safeError(error: Exception): String =
+        error.message?.take(180)?.replace(Regex("(?i)(key=)[^&\\s]+"), "$1[redacted]") ?: "Request failed"
 }
