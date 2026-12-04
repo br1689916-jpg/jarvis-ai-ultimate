@@ -100,7 +100,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var apiKey by remember { mutableStateOf(store.get("apiKey_${provider}", store.get("apiKey", ""))) }
     var model by remember {
         mutableStateOf(
-            store.get("model", defaultModel(provider)).let {
+            store.get("model_$provider", store.get("model", defaultModel(provider))).let {
                 when {
                     provider == "Groq" && it == "llama-3.3-70b-versatile" -> "openai/gpt-oss-120b"
                     provider == "Gemini" && it == "gemini-2.0-flash" -> "gemini-3.8-flash"
@@ -113,7 +113,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("READY • API NOT TESTED") }
-    var wakeWordEnabled by remember { mutableStateOf(false) }
+    var wakeWordEnabled by remember { mutableStateOf(WakeWordService.isRunning) }
     val wakeWordPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -185,7 +185,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             messages.add(ChatLine("JARVIS", answer))
             ChatHistory.save(store, messages)
             if (!answer.startsWith("ERROR:")) speak(answer)
-            status = if (answer.startsWith("ERROR:")) "CHECK API SETTINGS" else "SYSTEM ONLINE • READY"
+            status = if (answer.startsWith("ERROR:")) "CHECK API SETTINGS" else "RESPONSE RECEIVED • READY"
             busy = false
         }
     }
@@ -202,9 +202,9 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (activeTab) {
                         "Settings" -> SettingsScreen(
-                            provider, { provider = it; store.put("provider", it); apiKey = store.get("apiKey_$it", ""); endpoint = store.get("endpoint_$it", ""); model = defaultModel(it); store.put("model", model) },
+                            provider, { provider = it; store.put("provider", it); apiKey = store.get("apiKey_$it", ""); endpoint = store.get("endpoint_$it", ""); model = store.get("model_$it", defaultModel(it)) },
                             apiKey, { apiKey = it; store.put("apiKey_$provider", it) },
-                            model, { model = it; store.put("model", it) },
+                            model, { model = it; store.put("model_$provider", it) },
                             endpoint, { endpoint = it; store.put("endpoint_$provider", it) },
                             testResult = testResult,
                             wakeWordEnabled = wakeWordEnabled,
@@ -317,7 +317,7 @@ private fun HomeScreen(
         CorePanel(busy = busy)
 
         SectionCard(title = "SYSTEM STATUS", icon = Icons.Default.MonitorHeart) {
-            StatusRow(Icons.Default.Settings, "Core System", "Optimal")
+            StatusRow(Icons.Default.Settings, "App interface", "Ready")
             StatusRow(Icons.Default.Wifi, "Network", "Not checked")
             StatusRow(Icons.Default.Cloud, "AI Services • $provider", if (busy) "Working" else "Not tested")
             StatusRow(Icons.Default.Security, "API key storage", "Encrypted local")
@@ -387,7 +387,7 @@ private fun CorePanel(busy: Boolean) {
             Image(painter = painterResource(R.drawable.jarvis_logo), contentDescription = "JARVIS AI Core", modifier = Modifier.size(126.dp).clip(CircleShape).border(2.dp, Cyan, CircleShape), contentScale = ContentScale.Crop)
         }
         Text(if (busy) "Thinking..." else "JARVIS READY", color = WhiteBlue, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-        Text(if (busy) "PROCESSING YOUR REQUEST" else "LISTENING • READY WHEN YOU ARE", color = Cyan, fontSize = 9.sp, letterSpacing = 1.sp)
+        Text(if (busy) "PROCESSING YOUR REQUEST" else "TAP MIC TO SPEAK", color = Cyan, fontSize = 9.sp, letterSpacing = 1.sp)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Cyan, modifier = Modifier.size(25.dp))
@@ -550,7 +550,7 @@ private fun SettingsPanel(
         if (testResult.isNotBlank()) {
             Text(testResult, color = if (testResult.startsWith("CONNECTION SUCCESS")) Green else Color(0xFFFF6B7A), fontSize = 12.sp)
         }
-        Text("हर provider की API key अलग encrypted storage में रखी जाती है। Custom API URL केवल HTTPS पर स्वीकार होगा।", color = Muted, fontSize = 11.sp)
+        Text("हर provider की API key अलग encrypted storage में रखी जाती है। Custom API URL केवल HTTPS पर स्वीकार होगा। Custom URL पर API key उसी server को भेजी जाएगी—केवल भरोसेमंद server का URL डालें।", color = Muted, fontSize = 11.sp)
     }
 }
 
