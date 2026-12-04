@@ -255,8 +255,7 @@ class WakeWordService : Service() {
             }
         }
         if (app != null) {
-            if (app != null) {
-                try {
+            try {
                     val launch = packageManager.getLaunchIntentForPackage(app.packageName)
                     val intent = launch ?: if (app.fallbackUrl.isNotBlank())
                         Intent(Intent.ACTION_VIEW, android.net.Uri.parse(app.fallbackUrl)) else null
@@ -271,9 +270,8 @@ class WakeWordService : Service() {
                 } catch (e: Exception) {
                     statusView?.text = "Could not open " + app.aliases.first()
                 }
-                main.postDelayed({ startDetector() }, 1800)
-                return true
-            }
+            main.postDelayed({ startDetector() }, 1800)
+            return true
         }
         val actionResult = JarvisAccessibilityService.instance?.runVoiceCommand(raw)
         if (actionResult != null) {
