@@ -580,6 +580,7 @@ private fun SettingsScreen(
             Text("Hinglish uses Hindi recognition with mixed-language speech. The actual spoken voice depends on the voices installed on Android.", color = Muted, fontSize = 10.sp)
         }
         var showClearHistoryDialog by remember { mutableStateOf(false) }
+        var showAccessibilityDisclosure by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("LOCAL DATA", color = Cyan, fontWeight = FontWeight.Bold)
             Text("Clear the locally saved conversation history. This does not cancel your AI provider account or delete data held by that provider.", color = Muted, fontSize = 11.sp)
@@ -605,12 +606,29 @@ private fun SettingsScreen(
                 Text(if (wakeWordEnabled) "STOP BACKGROUND LISTENING" else "ENABLE HEY JARVIS")
             }
             Text("Requires microphone and Display over other apps permission. Android shows a listening notification.", color = Muted, fontSize = 10.sp)
-            OutlinedButton(onClick = onAccessibilitySettings, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { showAccessibilityDisclosure = true }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Accessibility, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("ENABLE JARVIS ACCESSIBILITY")
             }
             Text("Enable JARVIS AI in Android Accessibility settings to allow voice-requested Back, Home, scroll and visible-button tap actions.", color = Muted, fontSize = 10.sp)
+        }
+        if (showAccessibilityDisclosure) {
+            AlertDialog(
+                onDismissRequest = { showAccessibilityDisclosure = false },
+                title = { Text("Accessibility permission") },
+                text = { Text("This permission allows JARVIS to read visible screen content and perform navigation, scrolling and selected visible-button actions. Do not use it on banking, payment, password or OTP screens. Sensitive button taps are blocked, but you remain responsible for reviewing every action. Enable it only if you understand and accept this access.") },
+                confirmButton = {
+                    TextButton(onClick = { showAccessibilityDisclosure = false; onAccessibilitySettings() }) { Text("CONTINUE") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAccessibilityDisclosure = false }) { Text("CANCEL") }
+                }
+            )
+        }
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("PRIVACY & PERMISSIONS", color = Cyan, fontWeight = FontWeight.Bold)
+            Text("Voice input uses the microphone. Background listening stays on only while you enable it and can be stopped from the floating panel or notification. OCR runs on-device. Prompts and photos are sent to the selected AI provider only when you choose Ask JARVIS. Accessibility can inspect visible screen content. Use the clear-history control to remove local chat history.", color = Muted, fontSize = 11.sp)
         }
     }
 }
