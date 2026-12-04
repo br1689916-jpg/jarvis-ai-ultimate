@@ -53,7 +53,7 @@ object AiEngine {
                 url = endpoint.ifBlank { "https://api.anthropic.com/v1/messages" }
                 require(url.startsWith("https://", true)) { "API endpoint must use HTTPS" }
                 val msgs = JSONArray()
-                history.takeLast(20).forEach { line ->
+                history.dropWhile { it.who != "YOU" }.takeLast(20).forEach { line ->
                     msgs.put(JSONObject().put("role", if (line.who == "YOU") "user" else "assistant")
                         .put("content", line.text))
                 }
@@ -73,7 +73,7 @@ object AiEngine {
                 require(base.startsWith("https://", true)) { "API endpoint must use HTTPS" }
                 url = if (base.endsWith("/chat/completions")) base else base.trimEnd('/') + "/chat/completions"
                 val msgs = JSONArray()
-                history.takeLast(20).forEach { line ->
+                history.dropWhile { it.who != "YOU" }.takeLast(20).forEach { line ->
                     msgs.put(JSONObject().put("role", if (line.who == "YOU") "user" else "assistant")
                         .put("content", line.text))
                 }
