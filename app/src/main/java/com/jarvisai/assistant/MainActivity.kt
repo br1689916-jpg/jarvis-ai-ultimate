@@ -174,6 +174,35 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     }
     var testResult by remember { mutableStateOf("") }
     var activeTab by remember { mutableStateOf("Home") }
+    var reminderItems by remember { mutableStateOf(ReminderManager.load(store)) }
+    var pendingReminder by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pending = pendingReminder
+        pendingReminder = null
+        if (granted && pending != null) {
+            ReminderManager.schedule(context, store, pending.first, pending.second)
+            reminderItems = ReminderManager.load(store)
+            status = "REMINDER SCHEDULED"
+        } else if (!granted) status = "NOTIFICATION PERMISSION REQUIRED FOR REMINDERS"
+    }
+    fun scheduleReminder(title: String, minutes: Long) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingReminder = title to minutes
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            try {
+                ReminderManager.schedule(context, store, title, minutes)
+                reminderItems = ReminderManager.load(store)
+                status = "REMINDER SCHEDULED"
+            } catch (error: Exception) {
+                status = error.message ?: "COULD NOT SCHEDULE REMINDER"
+            }
+        }
+    }
 
     val messages = remember {
         mutableStateListOf<ChatLine>().apply {
@@ -288,6 +317,15 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                         )
                         "Services" -> ServicesScreen(
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
+                            onCreateEvent = {
+                                try {
+                                    val now = System.currentTimeMillis()
+                                    val eventIntent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
+                                        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, now + 3600000L)
+                                        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, now + 7200000L)
+                                    context.startActivity(eventIntent)
+                                } catch (_: Exception) { status = "CALENDAR APP NOT AVAILABLE" }
+                            },
                             onCalendar = {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)) }
                                 catch (_: Exception) { status = "CALENDAR APP NOT AVAILABLE" }
@@ -295,6 +333,15 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             onSettings = { activeTab = "Settings" }
                         )
                         "Analytics" -> AnalyticsScreen()
+                        "Reminders" -> ReminderScreen(
+                            reminders = reminderItems,
+                            onSchedule = { title, minutes -> scheduleReminder(title, minutes) },
+                            onCancel = { id ->
+                                ReminderManager.cancel(context, store, id)
+                                reminderItems = ReminderManager.load(store)
+                                status = "REMINDER CANCELLED"
+                            }
+                        )
                         "Lens" -> JarvisLensScreen(
                             onAsk = { activeTab = "Home"; submitPrompt(it) },
                             onAskImage = { prompt, image -> activeTab = "Home"; submitImagePrompt(prompt, image) }
@@ -516,14 +563,70 @@ private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector
 }
 
 @Composable
-private fun ServicesScreen(onYouTube: () -> Unit, onCalendar: () -> Unit, onSettings: () -> Unit) {
+private fun ServicesScreen(onYouTube: () -> Unit, onCalendar: () -> Unit, onCreateEvent: () -> Unit, onSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("SERVICES", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("Quick access to useful actions on your phone.", color = Muted, fontSize = 12.sp)
         SectionCard("APPS & SHORTCUTS", Icons.Default.Apps) {
             QuickAction("Open YouTube", Icons.Default.PlayCircle, onYouTube, Modifier.fillMaxWidth())
             QuickAction("Open Calendar", Icons.Default.CalendarMonth, onCalendar, Modifier.fillMaxWidth())
+            QuickAction("Create Calendar Event", Icons.Default.EventAvailable, onCreateEvent, Modifier.fillMaxWidth())
             QuickAction("AI Settings", Icons.Default.Settings, onSettings, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+
+@Composable
+private fun ReminderScreen(
+    reminders: List<JarvisReminder>,
+    onSchedule: (String, Long) -> Unit,
+    onCancel: (String) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var minutes by remember { mutableStateOf("10") }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("JARVIS REMINDERS", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Create reminders that can notify you while JARVIS is closed. Notification permission is required.", color = Muted, fontSize = 12.sp)
+        SectionCard("NEW REMINDER", Icons.Default.AddAlert) {
+            OutlinedTextField(
+                value = title, onValueChange = { title = it.take(160) },
+                modifier = Modifier.fillMaxWidth(), label = { Text("What should I remind you about?") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = minutes, onValueChange = { value -> if (value.all { it.isDigit() } && value.length <= 6) minutes = value },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Remind me in how many minutes?") },
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    val delay = minutes.toLongOrNull()
+                    if (title.isNotBlank() && delay != null && delay in 1..525600) {
+                        onSchedule(title, delay)
+                        title = ""
+                    }
+                },
+                enabled = title.isNotBlank() && (minutes.toLongOrNull() ?: 0L) in 1..525600,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("SCHEDULE REMINDER") }
+            Text("WorkManager schedules the reminder. Battery saver and Doze mode may delay delivery.", color = Muted, fontSize = 10.sp)
+        }
+        SectionCard("UPCOMING REMINDERS", Icons.Default.Notifications) {
+            if (reminders.isEmpty()) Text("No upcoming reminders.", color = Muted, fontSize = 12.sp)
+            reminders.forEach { reminder ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(reminder.title, color = WhiteBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(reminder.dueAtMillis)), color = Muted, fontSize = 10.sp)
+                    }
+                    TextButton(onClick = { onCancel(reminder.id) }) { Text("CANCEL", color = Color(0xFFFF7185)) }
+                }
+                Divider(color = Line)
+            }
         }
     }
 }
@@ -706,6 +809,7 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
     val items = listOf(
         Triple("Home", Icons.Default.Home, "Home"),
         Triple("Services", Icons.Default.Apps, "Services"),
+        Triple("Reminders", Icons.Default.NotificationsActive, "Reminders"),
         Triple("Analytics", Icons.Default.ShowChart, "Analytics"),
         Triple("Lens", Icons.Default.CameraAlt, "JARVIS Lens"),
         Triple("AI Tools", Icons.Default.Psychology, "AI Tools"),
@@ -723,7 +827,7 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(item.second, contentDescription = item.third, tint = if (selected) Cyan else Muted, modifier = Modifier.size(20.dp))
-                Text(item.first, color = if (selected) Cyan else Muted, fontSize = 8.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                Text(item.first, color = if (selected) Cyan else Muted, fontSize = 7.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
             }
         }
     }
