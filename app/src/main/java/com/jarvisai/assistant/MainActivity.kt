@@ -101,14 +101,19 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var model by remember {
         mutableStateOf(
             store.get("model", defaultModel(provider)).let {
-                if (provider == "Groq" && it == "llama-3.3-70b-versatile") "openai/gpt-oss-120b" else it
+                when {
+                    provider == "Gemini" && it in setOf("gemini-2.0-flash", "gemini-2.0-flash-001") -> defaultModel(provider)
+                    provider == "Groq" && it == "llama-3.3-70b-versatile" -> "openai/gpt-oss-120b"
+                    else -> it
+                }
             }
         )
     }
+    if (store.get("model", model) != model) store.put("model", model)
     var endpoint by remember { mutableStateOf(store.get("endpoint", "")) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("SYSTEM ONLINE • READY") }
+    var status by remember { mutableStateOf(if (store.isAvailable) "SYSTEM ONLINE • READY" else "SECURE STORAGE UNAVAILABLE • API KEY NOT SAVED") }
     var wakeWordEnabled by remember { mutableStateOf(false) }
     val wakeWordPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -145,8 +150,12 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var testResult by remember { mutableStateOf("") }
     var activeTab by remember { mutableStateOf("Home") }
 
+    val historyStore = remember { ChatHistoryStore(context) }
     val messages = remember {
-        mutableStateListOf(ChatLine("JARVIS", "नमस्ते! मैं JARVIS हूँ। अपनी API key सेट करके मुझसे बात शुरू करें।"))
+        mutableStateListOf<ChatLine>().apply {
+            addAll(historyStore.loadLast(100))
+            if (isEmpty()) add(ChatLine("JARVIS", "नमस्ते! मैं JARVIS हूँ। अपनी API key सेट करके मुझसे बात शुरू करें।"))
+        }
     }
 
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -157,7 +166,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     fun startListening() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
             putExtra(RecognizerIntent.EXTRA_PROMPT, "JARVIS से बात करें")
         }
         try { speech.launch(intent) } catch (_: Exception) { status = "SPEECH INPUT NOT AVAILABLE" }
@@ -166,15 +175,31 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     fun sendMessage() {
         val prompt = message.trim()
         if (prompt.isBlank() || busy) return
+        val action = try { VoiceFeatureActions.handle(context, prompt) } catch (e: Exception) {
+            "Could not complete that action. Check the required app or permission."
+        }
+        if (action != null) {
+            val userAction = ChatLine("YOU", prompt)
+            val assistantAction = ChatLine("JARVIS", action)
+            messages.add(userAction); messages.add(assistantAction)
+            historyStore.save(userAction); historyStore.save(assistantAction)
+            message = ""; status = action; speak(action)
+            return
+        }
         message = ""
-        messages.add(ChatLine("YOU", prompt))
+        val userLine = ChatLine("YOU", prompt)
+        messages.add(userLine)
+        historyStore.save(userLine)
+        val requestHistory = messages.dropLast(1).takeLast(12).toList()
         busy = true
         status = "JARVIS THINKING..."
         scope.launch {
             val answer = withContext(Dispatchers.IO) {
-                AiEngine.chat(provider, apiKey, model, endpoint, messages.dropLast(1).takeLast(12), prompt)
+                AiEngine.chat(provider, apiKey, model, endpoint, requestHistory, prompt)
             }
-            messages.add(ChatLine("JARVIS", answer))
+            val assistantLine = ChatLine("JARVIS", answer)
+            messages.add(assistantLine)
+            historyStore.save(assistantLine)
             if (!answer.startsWith("ERROR:")) speak(answer)
             status = if (answer.startsWith("ERROR:")) "CHECK API SETTINGS" else "SYSTEM ONLINE • READY"
             busy = false
@@ -191,10 +216,10 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (activeTab) {
                         "Settings" -> SettingsScreen(
-                            provider, { provider = it; store.put("provider", it); model = defaultModel(it); store.put("model", model) },
-                            apiKey, { apiKey = it; store.put("apiKey", it) },
-                            model, { model = it; store.put("model", it) },
-                            endpoint, { endpoint = it; store.put("endpoint", it) },
+                            provider, { provider = it; if (!store.put("provider", it)) status = "SECURE STORAGE ERROR"; model = defaultModel(it); if (!store.put("model", model)) status = "SECURE STORAGE ERROR" },
+                            apiKey, { apiKey = it; status = if (store.put("apiKey", it)) "API KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
+                            model, { model = it; if (!store.put("model", it)) status = "SECURE STORAGE ERROR" },
+                            endpoint, { endpoint = it; if (!store.put("endpoint", it)) status = "SECURE STORAGE ERROR" },
                             testResult = testResult,
                             wakeWordEnabled = wakeWordEnabled,
                             onWakeWordToggle = { toggleWakeWord() },
@@ -596,7 +621,7 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
 }
 
 private fun defaultModel(provider: String): String = when (provider) {
-    "Gemini" -> "gemini-2.0-flash"
+    "Gemini" -> "gemini-3.8-flash"
     "OpenAI" -> "gpt-4o-mini"
     "Claude" -> "claude-3-5-haiku-latest"
     "Groq" -> "openai/gpt-oss-120b"

@@ -42,6 +42,8 @@ class WakeWordService : Service() {
     private var windowManager: WindowManager? = null
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
+    private var restartAttempts = 0
+    private var restartRunnable: Runnable? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -97,6 +99,7 @@ class WakeWordService : Service() {
                 .setDebounceMs(5000L)
                 .build()
             detector?.start {
+                restartAttempts = 0
                 stopDetector()
                 showOverlay("Hey! I'm listening…")
                 updateNotification("Hey Jarvis detected • Listening")
@@ -105,7 +108,8 @@ class WakeWordService : Service() {
         } catch (e: Exception) {
             Log.e(TAG, "Wake word startup failed", e)
             stopDetector()
-            updateNotification("Wake word failed to start. Check microphone permission.")
+            updateNotification("Wake word failed to start. Retrying safely.")
+            scheduleDetectorRestart()
         }
     }
 
@@ -197,14 +201,22 @@ class WakeWordService : Service() {
                         stopRecognizer()
                         if (query.isBlank()) { statusView?.text = "No speech detected."; main.postDelayed({ startDetector() }, 1800); return }
                         statusView?.text = "You: " + query + "\nThinking…"
-                        askAi(query)
+                        val action = try { VoiceFeatureActions.handle(this@WakeWordService, query) } catch (e: Exception) {
+                            "Could not complete that action. Check the required app or permission."
+                        }
+                        if (action != null) {
+                            statusView?.text = action
+                            tts?.speak(action, TextToSpeech.QUEUE_FLUSH, null, "jarvis-action")
+                        } else {
+                            askAi(query)
+                        }
                     }
                     override fun onPartialResults(partialResults: android.os.Bundle?) {}
                     override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
                 })
                 val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                    // Prefer Hindi, while allowing recognition provider language identification.
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 }
@@ -219,10 +231,7 @@ class WakeWordService : Service() {
 
     private fun handleDeviceCommand(raw: String): Boolean {
         val q = raw.lowercase(Locale.ROOT).trim()
-        val openWords = listOf(
-            "open", "launch", "start", "kholo", "khol do", "kholna", "chalao",
-            "खोलो", "खोल दो", "खोलना", "खोलिए", "चालू करो", "चलाओ", "ओपन"
-        )
+        // App launch is triggered only by a complete, direct user command.
         data class AppTarget(val aliases: List<String>, val packageName: String, val fallbackUrl: String = "")
         val apps = listOf(
             AppTarget(listOf("instagram", "इंस्टाग्राम"), "com.instagram.android", "https://www.instagram.com"),
@@ -244,10 +253,17 @@ class WakeWordService : Service() {
             AppTarget(listOf("spotify", "स्पॉटिफाई"), "com.spotify.music", "https://open.spotify.com"),
             AppTarget(listOf("snapchat", "स्नैपचैट"), "com.snapchat.android", "https://www.snapchat.com")
         )
-        if (openWords.any { q.contains(it) }) {
-            val app = apps.firstOrNull { target -> target.aliases.any { q.contains(it) } }
-            if (app != null) {
-                try {
+        val app = apps.firstOrNull { target ->
+            target.aliases.any { alias ->
+                q == "open $alias" || q == "please open $alias" ||
+                    q == "launch $alias" || q == "start $alias" ||
+                    q == "$alias kholo" || q == "$alias khol do" ||
+                    q == "$alias खोलो" || q == "खोलो $alias" || q == "ओपन $alias" ||
+                    q == "$alias chalao" || q == "$alias चलाओ"
+            }
+        }
+        if (app != null) {
+            try {
                     val launch = packageManager.getLaunchIntentForPackage(app.packageName)
                     val intent = launch ?: if (app.fallbackUrl.isNotBlank())
                         Intent(Intent.ACTION_VIEW, android.net.Uri.parse(app.fallbackUrl)) else null
@@ -262,9 +278,8 @@ class WakeWordService : Service() {
                 } catch (e: Exception) {
                     statusView?.text = "Could not open " + app.aliases.first()
                 }
-                main.postDelayed({ startDetector() }, 1800)
-                return true
-            }
+            main.postDelayed({ startDetector() }, 1800)
+            return true
         }
         val actionResult = JarvisAccessibilityService.instance?.runVoiceCommand(raw)
         if (actionResult != null) {
@@ -280,13 +295,18 @@ class WakeWordService : Service() {
         if (handleDeviceCommand(query)) return
         worker.execute {
             val store = SecureStore(this)
+            val historyStore = ChatHistoryStore(this)
+            val userLine = ChatLine("YOU", query)
+            historyStore.save(userLine)
             val answer = AiEngine.chat(
                 store.get("provider", "Gemini"),
                 store.get("apiKey", ""),
                 store.get("model", "gemini-2.0-flash"),
                 store.get("endpoint", ""),
-                emptyList(), query
+                historyStore.loadLast(12).dropLast(1), query
             )
+            val assistantLine = ChatLine("JARVIS", answer)
+            historyStore.save(assistantLine)
             main.post {
                 statusView?.text = answer
                 if (answer.startsWith("ERROR:")) {
@@ -298,6 +318,15 @@ class WakeWordService : Service() {
                 }
             }
         }
+    }
+
+    private fun scheduleDetectorRestart() {
+        restartRunnable?.let { main.removeCallbacks(it) }
+        val delay = (2_000L shl restartAttempts.coerceAtMost(5)).coerceAtMost(60_000L)
+        restartAttempts = (restartAttempts + 1).coerceAtMost(6)
+        val task = Runnable { startDetector() }
+        restartRunnable = task
+        main.postDelayed(task, delay)
     }
 
     private fun stopRecognizer() {
@@ -338,6 +367,8 @@ class WakeWordService : Service() {
     }
 
     override fun onDestroy() {
+        restartRunnable?.let { main.removeCallbacks(it) }
+        restartRunnable = null
         stopDetector()
         stopRecognizer()
         removeOverlay()

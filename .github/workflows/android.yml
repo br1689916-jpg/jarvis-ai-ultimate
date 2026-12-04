@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - '**'
+  pull_request:
+    branches:
       - main
       - master
 
@@ -13,6 +16,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      JARVIS_KEYSTORE_BASE64: ${{ secrets.JARVIS_KEYSTORE_BASE64 }}
+      JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
+      JARVIS_KEY_ALIAS: ${{ secrets.JARVIS_KEY_ALIAS }}
+      JARVIS_KEY_PASSWORD: ${{ secrets.JARVIS_KEY_PASSWORD }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,17 +44,38 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK for device testing
+      - name: Verify Gradle configuration
+        run: gradle --version
+
+      - name: Build debug APK
         run: gradle :app:assembleDebug
 
-      - name: Build release APK
-        run: gradle :app:assembleRelease
+      - name: Verify debug APK signature
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Run Android unit tests
+        run: gradle :app:testDebugUnitTest
+
+      - name: Prepare private release signing key
+        if: env.JARVIS_KEYSTORE_BASE64 != '' && env.JARVIS_KEYSTORE_PASSWORD != '' && env.JARVIS_KEY_ALIAS != '' && env.JARVIS_KEY_PASSWORD != ''
+        run: |
+          echo "$JARVIS_KEYSTORE_BASE64" | base64 --decode > "$JARVIS_KEYSTORE_PATH"
+          test -s "$JARVIS_KEYSTORE_PATH"
+
+      - name: Build signed release APK
         env:
-          JARVIS_KEYSTORE_PATH: ${{ env.JARVIS_KEYSTORE_PATH }}
-          JARVIS_KEYSTORE_BASE64: ${{ secrets.JARVIS_KEYSTORE_BASE64 }}
-          JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
-          JARVIS_KEY_ALIAS: ${{ secrets.JARVIS_KEY_ALIAS }}
-          JARVIS_KEY_PASSWORD: ${{ secrets.JARVIS_KEY_PASSWORD }}
+          JARVIS_KEYSTORE_PATH: ${{ runner.temp }}/jarvis-release.jks
+        if: env.JARVIS_KEYSTORE_BASE64 != '' && env.JARVIS_KEYSTORE_PASSWORD != '' && env.JARVIS_KEY_ALIAS != '' && env.JARVIS_KEY_PASSWORD != ''
+        run: gradle :app:assembleRelease
+
+      - name: Verify release APK signature
+        if: env.JARVIS_KEYSTORE_BASE64 != '' && env.JARVIS_KEYSTORE_PASSWORD != '' && env.JARVIS_KEY_ALIAS != '' && env.JARVIS_KEY_PASSWORD != ''
+        run: |
+          RELEASE_APK=$(find app/build/outputs/apk/release -name '*.apk' -print -quit)
+          test -n "$RELEASE_APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$RELEASE_APK"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -54,10 +83,13 @@ jobs:
           name: JARVIS-AI-debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30
 
-      - name: Upload release APK
+      - name: Upload signed release APK
+        if: env.JARVIS_KEYSTORE_BASE64 != '' && env.JARVIS_KEYSTORE_PASSWORD != '' && env.JARVIS_KEY_ALIAS != '' && env.JARVIS_KEY_PASSWORD != ''
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-AI-release-APK
+          name: JARVIS-AI-signed-release-APK
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+          retention-days: 90

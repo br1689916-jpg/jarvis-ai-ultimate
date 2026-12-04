@@ -1,41 +1,57 @@
 package com.jarvisai.assistant
 
 import android.accessibilityservice.AccessibilityService
-import android.view.accessibility.AccessibilityEvent
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.Locale
 
 class JarvisAccessibilityService : AccessibilityService() {
-    override fun onServiceConnected() { super.onServiceConnected(); instance = this }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
-    override fun onInterrupt() {}
-    override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+    }
 
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onInterrupt() = Unit
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
+    /** Only explicit allow-listed user phrases are accepted; AI prose is never executed here. */
     fun runVoiceCommand(raw: String): String? {
-        val q = raw.lowercase(Locale.ROOT)
-        return when {
-            q.contains("back") || q.contains("पीछे") || q.contains("वापस") -> globalAction(GLOBAL_ACTION_BACK, "Going back")
-            q.contains("home") || q.contains("होम स्क्रीन") || q.contains("होम पर") -> globalAction(GLOBAL_ACTION_HOME, "Going home")
-            q.contains("recent") || q.contains("recent apps") || q.contains("हाल के ऐप") -> globalAction(GLOBAL_ACTION_RECENTS, "Opening recent apps")
-            q.contains("notification") || q.contains("नोटिफिकेशन") -> globalAction(GLOBAL_ACTION_NOTIFICATIONS, "Opening notifications")
-            q.contains("quick settings") || q.contains("क्विक सेटिंग") -> globalAction(GLOBAL_ACTION_QUICK_SETTINGS, "Opening quick settings")
-            q.contains("swipe left") || q.contains("बाएं स्वाइप") || q.contains("बाईं तरफ स्वाइप") -> swipe(0.85f, 0.5f, 0.15f, 0.5f, "Swiping left")
-            q.contains("swipe right") || q.contains("दाएं स्वाइप") || q.contains("दाईं तरफ स्वाइप") -> swipe(0.15f, 0.5f, 0.85f, 0.5f, "Swiping right")
-            q.contains("swipe up") || q.contains("ऊपर स्वाइप") -> swipe(0.5f, 0.8f, 0.5f, 0.2f, "Swiping up")
-            q.contains("swipe down") || q.contains("नीचे स्वाइप") -> swipe(0.5f, 0.2f, 0.5f, 0.8f, "Swiping down")
-            q.contains("scroll down") || q.contains("नीचे स्क्रॉल") || q.contains("नीचे करो") -> scroll(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, "Scrolling down")
-            q.contains("scroll up") || q.contains("ऊपर स्क्रॉल") || q.contains("ऊपर करो") -> scroll(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, "Scrolling up")
-            q.contains("tap ") || q.contains("click ") || q.contains("पर टैप") || q.contains("दबाओ") -> tapTarget(raw)
-            else -> null
+        val q = raw.lowercase(Locale.ROOT).trim().replace(Regex("\\s+"), " ")
+        return when (q) {
+            "back", "go back", "पीछे जाओ", "वापस जाओ", "पीछे" ->
+                globalAction(GLOBAL_ACTION_BACK, "Back")
+            "home", "go home", "होम स्क्रीन", "होम पर जाओ" ->
+                globalAction(GLOBAL_ACTION_HOME, "Home")
+            "recent", "recent apps", "हाल के ऐप", "हाल के ऐप खोलो" ->
+                globalAction(GLOBAL_ACTION_RECENTS, "Recent apps")
+            "notifications", "open notifications", "नोटिफिकेशन खोलो" ->
+                globalAction(GLOBAL_ACTION_NOTIFICATIONS, "Notifications")
+            "quick settings", "open quick settings", "क्विक सेटिंग खोलो" ->
+                globalAction(GLOBAL_ACTION_QUICK_SETTINGS, "Quick settings")
+            "swipe left", "बाएं स्वाइप", "बाईं तरफ स्वाइप" ->
+                swipe(0.85f, 0.5f, 0.15f, 0.5f, "Swipe left")
+            "swipe right", "दाएं स्वाइप", "दाईं तरफ स्वाइप" ->
+                swipe(0.15f, 0.5f, 0.85f, 0.5f, "Swipe right")
+            "swipe up", "ऊपर स्वाइप" -> swipe(0.5f, 0.8f, 0.5f, 0.2f, "Swipe up")
+            "swipe down", "नीचे स्वाइप" -> swipe(0.5f, 0.2f, 0.5f, 0.8f, "Swipe down")
+            "scroll down", "नीचे स्क्रॉल" ->
+                scroll(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, "Scroll down")
+            "scroll up", "ऊपर स्क्रॉल" ->
+                scroll(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, "Scroll up")
+            else -> if (q.startsWith("tap ") || q.startsWith("click ") ||
+                q.startsWith("पर टैप ")) tapTarget(q) else null
         }
     }
 
-    private fun globalAction(action: Int, message: String): String {
-        performGlobalAction(action)
-        return message
-    }
+    private fun globalAction(action: Int, message: String): String =
+        if (performGlobalAction(action)) message else "$message action failed"
 
     private fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, message: String): String {
         val metrics = resources.displayMetrics
@@ -44,40 +60,49 @@ class JarvisAccessibilityService : AccessibilityService() {
             lineTo(metrics.widthPixels * x2, metrics.heightPixels * y2)
         }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 350))
-            .build()
-        val accepted = dispatchGesture(gesture, null, null)
-        return if (accepted) message else "Swipe could not be performed"
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 350)).build()
+        return if (dispatchGesture(gesture, null, null)) "$message dispatched" else "$message action failed"
     }
 
     private fun scroll(action: Int, message: String): String {
-        val root = rootInActiveWindow ?: return "Screen is not available for scrolling"
-        val node = findScrollable(root)
-        val ok = node?.performAction(action) == true
-        root.recycle()
-        return if (ok) message else "No scrollable area found"
+        val root = rootInActiveWindow ?: return "Screen is not available"
+        val target = try { findScrollable(root) } finally { root.recycle() }
+            ?: return "No scrollable area found"
+        return try {
+            if (target.performAction(action)) "$message completed" else "$message failed"
+        } finally { target.recycle() }
     }
 
     private fun findScrollable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isScrollable) return node
+        if (node.isScrollable) return AccessibilityNodeInfo.obtain(node)
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            val found = findScrollable(child)
+            val found = try { findScrollable(child) } finally { child.recycle() }
             if (found != null) return found
         }
         return null
     }
 
     private fun tapTarget(raw: String): String {
-        val target = raw.lowercase(Locale.ROOT)
-            .replace("tap", "").replace("click", "")
-            .replace("पर टैप", "").replace("दबाओ", "").trim()
+        val target = raw.removePrefix("tap ").removePrefix("click ").removePrefix("पर टैप ").trim()
+        if (target.isBlank()) return "Please specify what to tap"
+        val sensitiveActions = listOf(
+            "delete", "remove", "send", "pay", "payment", "purchase", "buy", "transfer",
+            "uninstall", "logout", "log out", "clear", "factory reset",
+            "डिलीट", "हटाओ", "भेजो", "भुगतान", "खरीद", "ट्रांसफर", "अनइंस्टॉल", "लॉगआउट", "मिटाओ"
+        )
+        if (sensitiveActions.any { target.contains(it) }) {
+            return "For safety, JARVIS will not perform this sensitive action automatically. Please confirm it manually on screen."
+        }
         val root = rootInActiveWindow ?: return "Screen is not available"
-        val nodes = root.findAccessibilityNodeInfosByText(target)
-        val node = nodes.firstOrNull { it.isClickable } ?: nodes.firstOrNull()
-        val ok = node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
-        root.recycle()
-        return if (ok) "Tapped $target" else "Couldn't find a tappable $target"
+        val matches = try { root.findAccessibilityNodeInfosByText(target) } finally { root.recycle() }
+        if (matches.isNullOrEmpty()) return "Couldn't find $target"
+        return try {
+            val clickable = matches.firstOrNull { it.isClickable && it.isVisibleToUser }
+            if (clickable == null) "No clickable item named $target"
+            else if (clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) "Tapped $target"
+            else "Tap action failed for $target"
+        } finally { matches.forEach { it.recycle() } }
     }
 
     companion object {
