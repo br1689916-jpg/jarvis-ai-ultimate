@@ -97,7 +97,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var provider by remember { mutableStateOf(store.get("provider", "Gemini")) }
-    var apiKey by remember { mutableStateOf(store.get("apiKey", "")) }
+    var apiKey by remember { mutableStateOf(store.get("apiKey_${provider}", store.get("apiKey", ""))) }
     var model by remember {
         mutableStateOf(
             store.get("model", defaultModel(provider)).let {
@@ -109,7 +109,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             }
         )
     }
-    var endpoint by remember { mutableStateOf(store.get("endpoint", "")) }
+    var endpoint by remember { mutableStateOf(store.get("endpoint_${provider}", store.get("endpoint", ""))) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("SYSTEM ONLINE • READY") }
@@ -205,7 +205,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             provider, { provider = it; store.put("provider", it); model = defaultModel(it); store.put("model", model) },
                             apiKey, { apiKey = it; store.put("apiKey", it) },
                             model, { model = it; store.put("model", it) },
-                            endpoint, { endpoint = it; store.put("endpoint", it) },
+                            endpoint, { endpoint = it; store.put("endpoint_$provider", it) },
                             testResult = testResult,
                             wakeWordEnabled = wakeWordEnabled,
                             onWakeWordToggle = { toggleWakeWord() },
@@ -318,9 +318,9 @@ private fun HomeScreen(
 
         SectionCard(title = "SYSTEM STATUS", icon = Icons.Default.MonitorHeart) {
             StatusRow(Icons.Default.Settings, "Core System", "Optimal")
-            StatusRow(Icons.Default.Wifi, "Network", "Connected")
-            StatusRow(Icons.Default.Cloud, "AI Services • $provider", if (busy) "Working" else "Online")
-            StatusRow(Icons.Default.Security, "Security", "On device")
+            StatusRow(Icons.Default.Wifi, "Network", "Not checked")
+            StatusRow(Icons.Default.Cloud, "AI Services • $provider", if (busy) "Working" else "Not tested")
+            StatusRow(Icons.Default.Security, "API key storage", "Encrypted local")
         }
 
         SectionCard(title = "PERFORMANCE", icon = Icons.Default.Speed) {
@@ -329,7 +329,7 @@ private fun HomeScreen(
                 MetricTile("MEMORY", "—", Modifier.weight(1f))
                 MetricTile("STORAGE", "—", Modifier.weight(1f))
             }
-            Text("Live device metrics will be connected in a later update.", color = Muted, fontSize = 10.sp)
+            Text("CPU and total phone storage metrics are not connected yet.", color = Muted, fontSize = 10.sp)
         }
 
         SectionCard(title = "TODAY'S OVERVIEW", icon = Icons.Default.CalendarMonth) {
@@ -550,7 +550,7 @@ private fun SettingsPanel(
         if (testResult.isNotBlank()) {
             Text(testResult, color = if (testResult.startsWith("CONNECTION SUCCESS")) Green else Color(0xFFFF6B7A), fontSize = 12.sp)
         }
-        Text("API key आपके डिवाइस पर सेव रहती है।", color = Muted, fontSize = 11.sp)
+        Text("हर provider की API key अलग encrypted storage में रखी जाती है। Custom API URL केवल HTTPS पर स्वीकार होगा।", color = Muted, fontSize = 11.sp)
     }
 }
 
