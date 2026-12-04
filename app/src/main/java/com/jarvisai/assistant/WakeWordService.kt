@@ -23,6 +23,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -42,6 +44,7 @@ class WakeWordService : Service() {
     private var windowManager: WindowManager? = null
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
+    @Volatile private var active = false
 
     override fun onCreate() {
         super.onCreate()
@@ -54,8 +57,12 @@ class WakeWordService : Service() {
                 tts?.setSpeechRate(0.92f)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) { main.postDelayed({ startDetector() }, 800) }
-                    override fun onError(utteranceId: String?) { main.post { startDetector() } }
+                    override fun onDone(utteranceId: String?) {
+                        if (active) main.postDelayed({ if (active) startDetector() }, 800)
+                    }
+                    override fun onError(utteranceId: String?) {
+                        if (active) main.post { if (active) startDetector() }
+                    }
                 })
             }
         }
@@ -63,30 +70,41 @@ class WakeWordService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            stopEverything()
+            return START_NOT_STICKY
+        }
+        active = true
+        try {
+            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                updateNotification("Microphone permission is required. Open JARVIS to enable it.")
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            val n = notification("JARVIS background assistant is starting")
+            if (Build.VERSION.SDK_INT >= 29) {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, n,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else startForeground(NOTIFICATION_ID, n)
+            startDetector()
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not start foreground microphone service", e)
+            active = false
             stopDetector()
             stopRecognizer()
             removeOverlay()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
-            return START_NOT_STICKY
         }
-        startDetector()
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun startDetector() {
-        if (detector != null) return
+        if (!active || detector != null) return
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-            updateNotification("Allow Display over other apps in JARVIS settings")
+            updateNotification("Overlay permission is off. Open JARVIS settings to enable it.")
             return
         }
         try {
-            val n = notification("Listening for Hey Jarvis")
-            if (Build.VERSION.SDK_INT >= 29) {
-                ServiceCompat.startForeground(this, NOTIFICATION_ID, n,
-                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            } else startForeground(NOTIFICATION_ID, n)
-
             // Show the floating assistant as soon as the user enables Home Screen mode.
             // Do not wait for the wake-word model to detect "Hey Jarvis".
             showOverlay("JARVIS ready • Say Hey Jarvis or tap TALK")
@@ -97,10 +115,13 @@ class WakeWordService : Service() {
                 .setDebounceMs(5000L)
                 .build()
             detector?.start {
-                stopDetector()
-                showOverlay("Hey! I'm listening…")
-                updateNotification("Hey Jarvis detected • Listening")
-                startCommandRecognition()
+                main.post {
+                    if (!active) return@post
+                    stopDetector()
+                    showOverlay("Hey! I'm listening…")
+                    updateNotification("Hey Jarvis detected • Listening")
+                    startCommandRecognition()
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Wake word startup failed", e)
@@ -126,7 +147,11 @@ class WakeWordService : Service() {
         val logoParams = LinearLayout.LayoutParams(52, 52).apply { rightMargin = 12 }
         header.addView(logo, logoParams)
         val title = TextView(this).apply { text = "JARVIS AI"; textSize = 17f; setTextColor(Color.CYAN) }
-        val close = Button(this).apply { text = "X"; setOnClickListener { removeOverlay(); main.postDelayed({ startDetector() }, 500) } }
+        val close = Button(this).apply {
+            text = "STOP"
+            contentDescription = "Stop JARVIS background listening"
+            setOnClickListener { stopEverything() }
+        }
         header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(close)
         statusView = TextView(this).apply { text = message; textSize = 14f; setTextColor(Color.WHITE); setPadding(0, 12, 0, 12) }
@@ -172,6 +197,7 @@ class WakeWordService : Service() {
     }
 
     private fun startCommandRecognition() {
+        if (!active) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             statusView?.text = "Speech recognition unavailable on this device."
             main.postDelayed({ startDetector() }, 2500)
@@ -319,6 +345,16 @@ class WakeWordService : Service() {
         statusView = null
     }
 
+    private fun stopEverything() {
+        active = false
+        main.removeCallbacksAndMessages(null)
+        stopDetector()
+        stopRecognizer()
+        removeOverlay()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     private fun updateNotification(text: String) {
         try { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text)) } catch (_: Exception) {}
     }
@@ -326,10 +362,14 @@ class WakeWordService : Service() {
     private fun notification(text: String): Notification {
         val open = Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP }
         val pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val stop = Intent(this, WakeWordService::class.java).setAction(ACTION_STOP)
+        val stopPi = PendingIntent.getService(this, 1, stop, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("JARVIS AI").setContentText(text)
-            .setContentIntent(pi).setOngoing(true).setOnlyAlertOnce(true)
+            .setContentIntent(pi)
+            .addAction(android.R.drawable.ic_media_pause, "Stop listening", stopPi)
+            .setOngoing(true).setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW).build()
     }
 
@@ -341,6 +381,8 @@ class WakeWordService : Service() {
     }
 
     override fun onDestroy() {
+        active = false
+        main.removeCallbacksAndMessages(null)
         stopDetector()
         stopRecognizer()
         removeOverlay()
