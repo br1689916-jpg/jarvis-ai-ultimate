@@ -71,18 +71,22 @@ class MainActivity : ComponentActivity() {
         tts = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 // Lower pitch and slightly slower rate for a deeper, boy-like JARVIS voice.
-                tts.setLanguage(Locale("hi", "IN"))
-                tts.setPitch(0.82f)
-                tts.setSpeechRate(0.92f)
+                val voiceSettings = SecureStore(this)
+                tts.setLanguage(Locale.forLanguageTag(voiceSettings.get("speech_language", "hi-IN")))
+                tts.setPitch(voiceSettings.get("speech_pitch", "0.82").toFloatOrNull()?.coerceIn(0.65f, 1.25f) ?: 0.82f)
+                tts.setSpeechRate(voiceSettings.get("speech_rate", "0.92").toFloatOrNull()?.coerceIn(0.5f, 1.5f) ?: 0.92f)
             }
         }
         val store = SecureStore(this)
         setContent {
-            JarvisApp(store = store, speak = { text ->
-                tts.setPitch(0.82f)
-                tts.setSpeechRate(0.92f)
-                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
-            })
+            LoginGate(store) {
+                JarvisApp(store = store, speak = { text ->
+                    tts.setLanguage(Locale.forLanguageTag(store.get("speech_language", "hi-IN")))
+                    tts.setPitch(store.get("speech_pitch", "0.82").toFloatOrNull()?.coerceIn(0.65f, 1.25f) ?: 0.82f)
+                    tts.setSpeechRate(store.get("speech_rate", "0.92").toFloatOrNull()?.coerceIn(0.5f, 1.5f) ?: 0.92f)
+                    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+                })
+            }
         }
     }
 
@@ -176,6 +180,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         val prompt = message.trim()
         if (prompt.isBlank() || busy) return
         val action = try { VoiceFeatureActions.handle(context, prompt) } catch (e: Exception) {
+            recordDiagnostic(context, "Voice action failed")
             "Could not complete that action. Check the required app or permission."
         }
         if (action != null) {
@@ -197,6 +202,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             val answer = withContext(Dispatchers.IO) {
                 AiEngine.chat(provider, apiKey, model, endpoint, requestHistory, prompt)
             }
+            if (answer.startsWith("ERROR:")) recordDiagnostic(context, answer)
             val assistantLine = ChatLine("JARVIS", answer)
             messages.add(assistantLine)
             historyStore.save(assistantLine)
@@ -244,7 +250,12 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             },
                             onSettings = { activeTab = "Settings" }
                         )
-                        "Analytics" -> AnalyticsScreen()
+                        "Analytics" -> AdvancedDashboardScreen(
+                            history = historyStore,
+                            onClearHistory = { messages.clear() },
+                            speechRate = store.get("speech_rate", "0.92").toFloatOrNull() ?: 0.92f,
+                            onSpeechRate = { store.put("speech_rate", it.toString()) }
+                        )
                         "AI Tools" -> AiToolsScreen(onPrompt = { message = it; activeTab = "Home" })
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
