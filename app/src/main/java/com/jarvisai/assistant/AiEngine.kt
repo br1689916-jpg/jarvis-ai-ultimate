@@ -185,6 +185,5 @@ object AiEngine {
                     ?.optString("content")?.takeIf { it.isNotBlank() }
                     ?: throw IllegalStateException("Empty AI response")
             }
-        }
     }
 }
