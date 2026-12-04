@@ -28,7 +28,8 @@ object AiEngine {
     private fun request(provider: String, key: String, model: String, endpoint: String,
                         history: List<ChatLine>, prompt: String): String {
         require(key.isNotBlank()) { "API key is empty" }
-        require(model.matches(Regex("[A-Za-z0-9._-]{1,120}"))) { "Invalid model name" }
+        require(model.isNotBlank() && model.length <= 120 && !model.any { it.isWhitespace() || it == '?' || it == '#' }) { "Invalid model name" }
+        if (provider == "Gemini") require(model.matches(Regex("[A-Za-z0-9._-]+"))) { "Invalid Gemini model name" }
         val builder = Request.Builder()
         val url: String
         val body: JSONObject
@@ -39,7 +40,7 @@ object AiEngine {
                 require(base.startsWith("https://", true)) { "API endpoint must use HTTPS" }
                 url = "$base/v1beta/models/$model:generateContent"
                 val contents = JSONArray()
-                history.takeLast(20).forEach { line ->
+                history.dropWhile { it.who != "YOU" }.takeLast(20).forEach { line ->
                     contents.put(JSONObject().put("role", if (line.who == "YOU") "user" else "model")
                         .put("parts", JSONArray().put(JSONObject().put("text", line.text))))
                 }
