@@ -108,7 +108,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var endpoint by remember { mutableStateOf(store.get("endpoint", "")) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("SYSTEM ONLINE • READY") }
+    var status by remember { mutableStateOf(if (store.isAvailable) "SYSTEM ONLINE • READY" else "SECURE STORAGE UNAVAILABLE • API KEY NOT SAVED") }
     var wakeWordEnabled by remember { mutableStateOf(false) }
     val wakeWordPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -145,8 +145,12 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var testResult by remember { mutableStateOf("") }
     var activeTab by remember { mutableStateOf("Home") }
 
+    val historyStore = remember { ChatHistoryStore(context) }
     val messages = remember {
-        mutableStateListOf(ChatLine("JARVIS", "नमस्ते! मैं JARVIS हूँ। अपनी API key सेट करके मुझसे बात शुरू करें।"))
+        mutableStateListOf<ChatLine>().apply {
+            addAll(historyStore.loadLast(100))
+            if (isEmpty()) add(ChatLine("JARVIS", "नमस्ते! मैं JARVIS हूँ। अपनी API key सेट करके मुझसे बात शुरू करें।"))
+        }
     }
 
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -167,14 +171,18 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         val prompt = message.trim()
         if (prompt.isBlank() || busy) return
         message = ""
-        messages.add(ChatLine("YOU", prompt))
+        val userLine = ChatLine("YOU", prompt)
+        messages.add(userLine)
+        historyStore.save(userLine)
         busy = true
         status = "JARVIS THINKING..."
         scope.launch {
             val answer = withContext(Dispatchers.IO) {
                 AiEngine.chat(provider, apiKey, model, endpoint, messages.dropLast(1).takeLast(12), prompt)
             }
-            messages.add(ChatLine("JARVIS", answer))
+            val assistantLine = ChatLine("JARVIS", answer)
+            messages.add(assistantLine)
+            historyStore.save(assistantLine)
             if (!answer.startsWith("ERROR:")) speak(answer)
             status = if (answer.startsWith("ERROR:")) "CHECK API SETTINGS" else "SYSTEM ONLINE • READY"
             busy = false
