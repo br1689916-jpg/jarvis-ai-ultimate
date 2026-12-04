@@ -382,6 +382,7 @@ class WakeWordService : Service() {
             )
             ChatHistory.save(store, history + ChatLine("YOU", query) + ChatLine("JARVIS", answer))
             main.post {
+                if (!active) return@post
                 statusView?.text = answer
                 if (answer.startsWith("ERROR:")) {
                     tts?.speak("API settings check kijiye.", TextToSpeech.QUEUE_FLUSH, null, "jarvis-error")
