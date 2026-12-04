@@ -46,14 +46,18 @@ class WakeWordService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var active = false
+    private var speechLocale = "hi-IN"
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        speechLocale = try {
+            if (SecureStore(this).get("voiceLanguage", "Hindi") == "English") "en-IN" else "hi-IN"
+        } catch (_: Exception) { "hi-IN" }
         tts = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
-                tts?.language = Locale("hi", "IN")
+                tts?.language = Locale.forLanguageTag(speechLocale)
                 tts?.setPitch(0.82f)
                 tts?.setSpeechRate(0.92f)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -238,8 +242,8 @@ class WakeWordService : Service() {
                 })
                 val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLocale)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechLocale)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 }
                 startListening(speechIntent)
