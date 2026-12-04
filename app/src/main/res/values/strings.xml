@@ -1,4 +1,0 @@
-<resources>
-    <string name="app_name">JARVIS AI</string>
-    <string name="jarvis_accessibility_description">JARVIS uses accessibility only for user-requested navigation, scrolling and visible control actions. It does not silently read or upload screen content.</string>
-</resources>
