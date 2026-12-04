@@ -257,6 +257,27 @@ class WakeWordService : Service() {
             "open", "launch", "start", "kholo", "khol do", "kholna", "chalao",
             "खोलो", "खोल दो", "खोलना", "खोलिए", "चालू करो", "चलाओ", "ओपन"
         )
+        val playQuery = when {
+            q.startsWith("play ") -> q.removePrefix("play ")
+            q.startsWith("youtube par ") -> q.removePrefix("youtube par ")
+            q.startsWith("youtube pe ") -> q.removePrefix("youtube pe ")
+            q.startsWith("गाना चलाओ ") -> q.removePrefix("गाना चलाओ ")
+            q.startsWith("गाना बजाओ ") -> q.removePrefix("गाना बजाओ ")
+            else -> ""
+        }.removeSuffix(" on youtube").removeSuffix(" youtube par").removeSuffix(" chalao").removeSuffix(" चलाओ").trim()
+        if (playQuery.isNotBlank() && playQuery != "youtube") {
+            try {
+                val searchUrl = "https://www.youtube.com/results?search_query=" + android.net.Uri.encode(playQuery)
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(searchUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                statusView?.text = "Showing YouTube results for: $playQuery"
+                main.postDelayed({ if (active) startDetector() }, 1800)
+                return true
+            } catch (e: Exception) {
+                statusView?.text = "Could not open YouTube search"
+                main.postDelayed({ if (active) startDetector() }, 1800)
+                return true
+            }
+        }
         data class AppTarget(val aliases: List<String>, val packageName: String, val fallbackUrl: String = "")
         val apps = listOf(
             AppTarget(listOf("instagram", "इंस्टाग्राम"), "com.instagram.android", "https://www.instagram.com"),
@@ -296,8 +317,37 @@ class WakeWordService : Service() {
                 } catch (e: Exception) {
                     statusView?.text = "Could not open " + app.aliases.first()
                 }
-                main.postDelayed({ startDetector() }, 1800)
+                main.postDelayed({ if (active) startDetector() }, 1800)
                 return true
+            }
+
+            // Fall back to the launcher list so apps outside the built-in aliases can open too.
+            val targetText = openWords.fold(q) { text, word -> text.replace(word, " ") }
+                .replace(Regex("\\s+"), " ").trim()
+            if (targetText.length >= 3) {
+                val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val matchedPackages = packageManager.queryIntentActivities(launcherIntent, 0)
+                    .filter { info ->
+                        val label = info.loadLabel(packageManager).toString().lowercase(Locale.ROOT).trim()
+                        label.length >= 3 && (targetText.contains(label) || label.contains(targetText))
+                    }
+                    .mapNotNull { it.activityInfo?.packageName }
+                    .distinct()
+                if (matchedPackages.size == 1) {
+                    val launchIntent = packageManager.getLaunchIntentForPackage(matchedPackages.first())
+                    if (launchIntent != null) {
+                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(launchIntent)
+                        statusView?.text = "Opening installed app"
+                        main.postDelayed({ if (active) startDetector() }, 1800)
+                        return true
+                    }
+                } else if (matchedPackages.size > 1) {
+                    statusView?.text = "More than one app matches. Please say its full name."
+                    tts?.speak("एक से अधिक ऐप मिले। कृपया पूरा नाम बोलें।", TextToSpeech.QUEUE_FLUSH, null, "jarvis-app-ambiguous")
+                    main.postDelayed({ if (active) startDetector() }, 1800)
+                    return true
+                }
             }
         }
         val actionResult = JarvisAccessibilityService.instance?.runVoiceCommand(raw)
