@@ -260,6 +260,12 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             onAccessibilitySettings = {
                                 context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                             },
+                            onClearHistory = {
+                                ChatHistory.clear(store)
+                                messages.clear()
+                                messages.add(ChatLine("JARVIS", "नमस्ते! मैं JARVIS हूँ। अपनी API key सेट करके मुझसे बात शुरू करें।"))
+                                status = "CHAT HISTORY CLEARED"
+                            },
                             onTest = {
                                 busy = true
                                 scope.launch {
@@ -552,6 +558,7 @@ private fun SettingsScreen(
     voiceLanguage: String, setVoiceLanguage: (String) -> Unit,
     testResult: String, wakeWordEnabled: Boolean, onWakeWordToggle: () -> Unit,
     onAccessibilitySettings: () -> Unit,
+    onClearHistory: () -> Unit,
     onTest: () -> Unit, busy: Boolean
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -571,6 +578,25 @@ private fun SettingsScreen(
                 }
             }
             Text("Hinglish uses Hindi recognition with mixed-language speech. The actual spoken voice depends on the voices installed on Android.", color = Muted, fontSize = 10.sp)
+        }
+        var showClearHistoryDialog by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("LOCAL DATA", color = Cyan, fontWeight = FontWeight.Bold)
+            Text("Clear the locally saved conversation history. This does not cancel your AI provider account or delete data held by that provider.", color = Muted, fontSize = 11.sp)
+            OutlinedButton(onClick = { showClearHistoryDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("CLEAR CHAT HISTORY") }
+        }
+        if (showClearHistoryDialog) {
+            AlertDialog(
+                onDismissRequest = { showClearHistoryDialog = false },
+                title = { Text("Clear chat history?") },
+                text = { Text("This permanently removes JARVIS conversation history stored on this phone.") },
+                confirmButton = {
+                    TextButton(onClick = { onClearHistory(); showClearHistoryDialog = false }) { Text("CLEAR") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showClearHistoryDialog = false }) { Text("CANCEL") }
+                }
+            )
         }
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("HEY JARVIS • HOME SCREEN MODE", color = Cyan, fontWeight = FontWeight.Bold)
