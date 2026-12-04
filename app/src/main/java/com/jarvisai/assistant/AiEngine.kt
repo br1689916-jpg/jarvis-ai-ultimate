@@ -25,11 +25,16 @@ object AiEngine {
         }
 
     fun chat(provider: String, key: String, model: String, endpoint: String, history: List<ChatLine>, prompt: String): String =
-        try {
-            request(provider, key, model, endpoint, history, prompt)
-        } catch (e: Exception) {
-            "ERROR: ${safeError(e)}"
-        }
+        chatWithImage(provider, key, model, endpoint, history, prompt, null)
+
+    fun chatWithImage(
+        provider: String, key: String, model: String, endpoint: String,
+        history: List<ChatLine>, prompt: String, imageBase64: String?
+    ): String = try {
+        request(provider, key, model, endpoint, history, prompt, imageBase64)
+    } catch (e: Exception) {
+        "ERROR: ${safeError(e)}"
+    }
 
     private fun safeError(error: Exception): String {
         val message = error.message.orEmpty()
@@ -48,7 +53,8 @@ object AiEngine {
         model: String,
         endpoint: String,
         history: List<ChatLine>,
-        prompt: String
+        prompt: String,
+        imageBase64: String? = null
     ): String {
         require(key.isNotBlank()) { "API key is empty" }
         require(model.isNotBlank()) { "Model ID is empty" }
@@ -69,8 +75,12 @@ object AiEngine {
                             .put("parts", JSONArray().put(JSONObject().put("text", line.text)))
                     )
                 }
-                contents.put(JSONObject().put("role", "user")
-                    .put("parts", JSONArray().put(JSONObject().put("text", prompt))))
+                val userParts = JSONArray().put(JSONObject().put("text", prompt))
+                if (!imageBase64.isNullOrBlank()) {
+                    userParts.put(JSONObject().put("inlineData",
+                        JSONObject().put("mimeType", "image/jpeg").put("data", imageBase64)))
+                }
+                contents.put(JSONObject().put("role", "user").put("parts", userParts))
                 body = JSONObject().put("contents", contents)
                     .put("generationConfig", JSONObject().put("temperature", 0.7).put("maxOutputTokens", 2048))
                 builder.header("x-goog-api-key", key)
@@ -81,7 +91,11 @@ object AiEngine {
                 history.takeLast(12).forEach { line ->
                     msgs.put(JSONObject().put("role", if (line.who == "YOU") "user" else "assistant").put("content", line.text))
                 }
-                msgs.put(JSONObject().put("role", "user").put("content", prompt))
+                val userContent: Any = if (imageBase64.isNullOrBlank()) prompt else JSONArray()
+                    .put(JSONObject().put("type", "text").put("text", prompt))
+                    .put(JSONObject().put("type", "image").put("source",
+                        JSONObject().put("type", "base64").put("media_type", "image/jpeg").put("data", imageBase64)))
+                msgs.put(JSONObject().put("role", "user").put("content", userContent))
                 body = JSONObject().put("model", model).put("max_tokens", 2048).put("messages", msgs)
                 builder.header("x-api-key", key).header("anthropic-version", "2023-06-01")
             }
@@ -99,7 +113,11 @@ object AiEngine {
                 history.takeLast(12).forEach { line ->
                     msgs.put(JSONObject().put("role", if (line.who == "YOU") "user" else "assistant").put("content", line.text))
                 }
-                msgs.put(JSONObject().put("role", "user").put("content", prompt))
+                val userContent: Any = if (imageBase64.isNullOrBlank()) prompt else JSONArray()
+                    .put(JSONObject().put("type", "text").put("text", prompt))
+                    .put(JSONObject().put("type", "image_url").put("image_url",
+                        JSONObject().put("url", "data:image/jpeg;base64,$imageBase64")))
+                msgs.put(JSONObject().put("role", "user").put("content", userContent))
                 body = JSONObject().put("model", model).put("messages", msgs).put("temperature", 0.7)
                 builder.header("Authorization", "Bearer $key")
             }
