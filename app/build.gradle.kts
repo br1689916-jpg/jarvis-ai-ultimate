@@ -20,8 +20,8 @@ android {
         applicationId = "com.jarvisai.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.1.0"
+        versionCode = 5
+        versionName = "1.2.0"
         // Redmi 14C 5G is an ARM64 device; avoid shipping unused ABIs.
         ndk { abiFilters.add("arm64-v8a") }
     }
