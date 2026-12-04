@@ -280,11 +280,12 @@ class WakeWordService : Service() {
         if (handleDeviceCommand(query)) return
         worker.execute {
             val store = SecureStore(this)
+            val provider = store.get("provider", "Gemini")
             val answer = AiEngine.chat(
-                store.get("provider", "Gemini"),
-                store.get("apiKey", ""),
+                provider,
+                store.get("apiKey_$provider", store.get("apiKey", "")),
                 store.get("model", "gemini-3.8-flash"),
-                store.get("endpoint", ""),
+                store.get("endpoint_$provider", store.get("endpoint", "")),
                 ChatHistory.load(store), query
             )
             main.post {
