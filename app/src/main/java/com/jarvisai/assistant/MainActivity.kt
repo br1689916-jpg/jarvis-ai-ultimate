@@ -105,6 +105,8 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             JarvisApp(store = store, speak = { text ->
+                val selectedLanguage = store.get("voiceLanguage", "Hindi")
+                tts.language = Locale.forLanguageTag(if (selectedLanguage == "English") "en-IN" else "hi-IN")
                 tts.setPitch(0.82f)
                 tts.setSpeechRate(0.92f)
                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
@@ -136,6 +138,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         )
     }
     var endpoint by remember { mutableStateOf(store.get("endpoint_${provider}", store.get("endpoint", ""))) }
+    var voiceLanguage by remember { mutableStateOf(store.get("voiceLanguage", "Hindi")) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("READY • API NOT TESTED") }
@@ -187,7 +190,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     fun startListening() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (voiceLanguage == "English") "en-IN" else "hi-IN")
             putExtra(RecognizerIntent.EXTRA_PROMPT, "JARVIS से बात करें")
         }
         try { speech.launch(intent) } catch (_: Exception) { status = "SPEECH INPUT NOT AVAILABLE" }
@@ -249,6 +252,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             apiKey, { apiKey = it; store.put("apiKey_$provider", it) },
                             model, { model = it; store.put("model_$provider", it) },
                             endpoint, { endpoint = it; store.put("endpoint_$provider", it) },
+                            voiceLanguage = voiceLanguage,
+                            setVoiceLanguage = { voiceLanguage = it; store.put("voiceLanguage", it) },
                             testResult = testResult,
                             wakeWordEnabled = wakeWordEnabled,
                             onWakeWordToggle = { toggleWakeWord() },
@@ -544,6 +549,7 @@ private fun SettingsScreen(
     apiKey: String, setApiKey: (String) -> Unit,
     model: String, setModel: (String) -> Unit,
     endpoint: String, setEndpoint: (String) -> Unit,
+    voiceLanguage: String, setVoiceLanguage: (String) -> Unit,
     testResult: String, wakeWordEnabled: Boolean, onWakeWordToggle: () -> Unit,
     onAccessibilitySettings: () -> Unit,
     onTest: () -> Unit, busy: Boolean
@@ -551,6 +557,21 @@ private fun SettingsScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("AI CONFIGURATION", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         SettingsPanel(provider, setProvider, apiKey, setApiKey, model, setModel, endpoint, setEndpoint, testResult, onTest, busy)
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            var languageExpanded by remember { mutableStateOf(false) }
+            Text("VOICE LANGUAGE", color = Cyan, fontWeight = FontWeight.Bold)
+            Box {
+                OutlinedButton(onClick = { languageExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Voice input and speech: $voiceLanguage")
+                }
+                DropdownMenu(expanded = languageExpanded, onDismissRequest = { languageExpanded = false }) {
+                    listOf("Hindi", "Hinglish", "English").forEach { language ->
+                        DropdownMenuItem(text = { Text(language) }, onClick = { setVoiceLanguage(language); languageExpanded = false })
+                    }
+                }
+            }
+            Text("Hinglish uses Hindi recognition with mixed-language speech. The actual spoken voice depends on the voices installed on Android.", color = Muted, fontSize = 10.sp)
+        }
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("HEY JARVIS • HOME SCREEN MODE", color = Cyan, fontWeight = FontWeight.Bold)
             Text("Say Hey Jarvis from your Home Screen. A floating assistant panel will listen and speak the AI reply.", color = WhiteBlue, fontSize = 12.sp)
