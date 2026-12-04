@@ -711,7 +711,7 @@ private fun SettingsScreen(
                     }
                 }
             }
-            Text("Hinglish uses Hindi recognition with mixed-language speech. The actual spoken voice depends on the voices installed on Android. Restart background listening after changing this setting.", color = Muted, fontSize = 10.sp)
+            Text("Hinglish currently uses the Hindi recognition locale; recognition of English words depends on your Android speech provider and is not guaranteed to be fully bilingual. The spoken voice depends on voices installed on Android. Restart background listening after changing this setting.", color = Muted, fontSize = 10.sp)
         }
         var showClearHistoryDialog by remember { mutableStateOf(false) }
         var showAccessibilityDisclosure by remember { mutableStateOf(false) }
