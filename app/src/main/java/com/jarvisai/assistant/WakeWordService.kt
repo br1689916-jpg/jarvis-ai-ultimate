@@ -223,10 +223,7 @@ class WakeWordService : Service() {
 
     private fun handleDeviceCommand(raw: String): Boolean {
         val q = raw.lowercase(Locale.ROOT).trim()
-        val openWords = listOf(
-            "open", "launch", "start", "kholo", "khol do", "kholna", "chalao",
-            "खोलो", "खोल दो", "खोलना", "खोलिए", "चालू करो", "चलाओ", "ओपन"
-        )
+        // App launch is triggered only by a complete, direct user command.
         data class AppTarget(val aliases: List<String>, val packageName: String, val fallbackUrl: String = "")
         val apps = listOf(
             AppTarget(listOf("instagram", "इंस्टाग्राम"), "com.instagram.android", "https://www.instagram.com"),
@@ -248,8 +245,16 @@ class WakeWordService : Service() {
             AppTarget(listOf("spotify", "स्पॉटिफाई"), "com.spotify.music", "https://open.spotify.com"),
             AppTarget(listOf("snapchat", "स्नैपचैट"), "com.snapchat.android", "https://www.snapchat.com")
         )
-        if (openWords.any { q.contains(it) }) {
-            val app = apps.firstOrNull { target -> target.aliases.any { q.contains(it) } }
+        val app = apps.firstOrNull { target ->
+            target.aliases.any { alias ->
+                q == "open $alias" || q == "please open $alias" ||
+                    q == "launch $alias" || q == "start $alias" ||
+                    q == "$alias kholo" || q == "$alias khol do" ||
+                    q == "$alias खोलो" || q == "खोलो $alias" || q == "ओपन $alias" ||
+                    q == "$alias chalao" || q == "$alias चलाओ"
+            }
+        }
+        if (app != null) {
             if (app != null) {
                 try {
                     val launch = packageManager.getLaunchIntentForPackage(app.packageName)
