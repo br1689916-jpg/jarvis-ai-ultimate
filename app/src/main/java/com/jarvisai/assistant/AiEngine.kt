@@ -4,6 +4,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -28,6 +29,7 @@ object AiEngine {
     private fun request(provider: String, key: String, model: String, endpoint: String,
                         history: List<ChatLine>, prompt: String): String {
         require(key.isNotBlank()) { "API key is empty" }
+        require(prompt.length <= 20000) { "Message is too long. Please shorten it." }
         require(model.isNotBlank() && model.length <= 120 && !model.any { it.isWhitespace() || it == '?' || it == '#' }) { "Invalid model name" }
         if (provider == "Gemini") require(model.matches(Regex("[A-Za-z0-9._-]+"))) { "Invalid Gemini model name" }
         val builder = Request.Builder()
@@ -36,8 +38,7 @@ object AiEngine {
 
         when (provider) {
             "Gemini" -> {
-                val base = (endpoint.ifBlank { "https://generativelanguage.googleapis.com" }).trimEnd('/')
-                require(base.startsWith("https://", true)) { "API endpoint must use HTTPS" }
+                val base = secureEndpoint(endpoint.ifBlank { "https://generativelanguage.googleapis.com" })
                 url = "$base/v1beta/models/$model:generateContent"
                 val contents = JSONArray()
                 history.dropWhile { it.who != "YOU" }.takeLast(20).forEach { line ->
@@ -50,8 +51,7 @@ object AiEngine {
                 builder.header("x-goog-api-key", key)
             }
             "Claude" -> {
-                url = endpoint.ifBlank { "https://api.anthropic.com/v1/messages" }
-                require(url.startsWith("https://", true)) { "API endpoint must use HTTPS" }
+                url = secureEndpoint(endpoint.ifBlank { "https://api.anthropic.com/v1/messages" })
                 val msgs = JSONArray()
                 history.dropWhile { it.who != "YOU" }.takeLast(20).forEach { line ->
                     msgs.put(JSONObject().put("role", if (line.who == "YOU") "user" else "assistant")
@@ -70,8 +70,8 @@ object AiEngine {
                     else -> endpoint
                 }
                 require(base.isNotBlank()) { "Custom API URL required" }
-                require(base.startsWith("https://", true)) { "API endpoint must use HTTPS" }
-                url = if (base.endsWith("/chat/completions")) base else base.trimEnd('/') + "/chat/completions"
+                val safeBase = secureEndpoint(base)
+                url = if (safeBase.endsWith("/chat/completions")) safeBase else safeBase + "/chat/completions"
                 val msgs = JSONArray()
                 history.dropWhile { it.who != "YOU" }.takeLast(20).forEach { line ->
                     msgs.put(JSONObject().put("role", if (line.who == "YOU") "user" else "assistant")
@@ -103,6 +103,16 @@ object AiEngine {
                 else -> obj.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
             }
         }
+    }
+
+    private fun secureEndpoint(raw: String): String {
+        val parsed = raw.trim().toHttpUrlOrNull()
+            ?: throw IllegalArgumentException("Invalid API endpoint URL")
+        require(parsed.isHttps) { "API endpoint must use HTTPS" }
+        require(parsed.username.isEmpty() && parsed.password.isEmpty() && parsed.query == null && parsed.fragment == null) {
+            "API endpoint must not contain credentials, query parameters or fragments"
+        }
+        return parsed.toString().trimEnd('/')
     }
 
     private fun safeError(error: Exception): String =

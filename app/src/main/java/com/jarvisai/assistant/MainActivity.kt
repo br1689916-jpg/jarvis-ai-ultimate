@@ -185,11 +185,12 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         val userLine = ChatLine("YOU", prompt)
         messages.add(userLine)
         historyStore.save(userLine)
+        val requestHistory = messages.dropLast(1).takeLast(12).toList()
         busy = true
         status = "JARVIS THINKING..."
         scope.launch {
             val answer = withContext(Dispatchers.IO) {
-                AiEngine.chat(provider, apiKey, model, endpoint, messages.dropLast(1).takeLast(12), prompt)
+                AiEngine.chat(provider, apiKey, model, endpoint, requestHistory, prompt)
             }
             val assistantLine = ChatLine("JARVIS", answer)
             messages.add(assistantLine)

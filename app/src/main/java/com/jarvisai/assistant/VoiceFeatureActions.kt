@@ -19,7 +19,7 @@ object VoiceFeatureActions {
         val q = raw.trim()
         val lower = q.lowercase(Locale.ROOT)
         val cameraPhrases = listOf(
-            "open camera", "take a photo", "read text with camera", "scan text",
+            "open camera", "take a photo", "read text with camera", "scan text", "open lens", "lens kholo", "लेंस खोलो", "लेंस", "स्कैनर खोलो",
             "कैमरा खोलो", "फोटो खींचो", "कैमरा से टेक्स्ट पढ़ो", "लिखा हुआ पढ़ो"
         )
         if (cameraPhrases.any { lower == it }) {

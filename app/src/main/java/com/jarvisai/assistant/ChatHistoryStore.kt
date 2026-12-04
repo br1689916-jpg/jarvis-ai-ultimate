@@ -1,55 +1,75 @@
 package com.jarvisai.assistant
 
-import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import org.json.JSONArray
+import org.json.JSONObject
 
-/** Local conversation history. Stores chat text on-device; callers should not store API keys here. */
-class ChatHistoryStore(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "jarvis_chat_history.db", null, 1) {
-
-    override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL(
-            "CREATE TABLE messages (" +
-                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                "speaker TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL)"
+/**
+ * Encrypted local conversation history. If Android Keystore encryption is unavailable,
+ * history is not persisted rather than silently falling back to plaintext.
+ */
+class ChatHistoryStore(context: Context) {
+    private val app = context.applicationContext
+    private val prefs: SharedPreferences? = try {
+        val master = MasterKey.Builder(app)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        EncryptedSharedPreferences.create(
+            app,
+            "jarvis_chat_history_secure",
+            master,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
+    } catch (_: Exception) {
+        null
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    init {
+        // Remove the old plaintext SQLite history once when upgrading from the earlier build.
+        val migration = app.getSharedPreferences("jarvis_history_migration", Context.MODE_PRIVATE)
+        if (!migration.getBoolean("legacy_db_removed", false)) {
+            runCatching { app.deleteDatabase("jarvis_chat_history.db") }
+            migration.edit().putBoolean("legacy_db_removed", true).commit()
+        }
+    }
 
     @Synchronized
     fun save(line: ChatLine) {
-        val values = ContentValues().apply {
-            put("speaker", line.who)
-            put("body", line.text)
-            put("created_at", System.currentTimeMillis())
+        val secure = prefs ?: return
+        runCatching {
+            val items = JSONArray(secure.getString("messages", "[]"))
+            items.put(JSONObject()
+                .put("speaker", line.who.take(20))
+                .put("body", line.text.take(12000))
+                .put("created_at", System.currentTimeMillis()))
+            while (items.length() > 500) items.remove(0)
+            secure.edit().putString("messages", items.toString()).commit()
         }
-        writableDatabase.insert("messages", null, values)
-        writableDatabase.execSQL(
-            "DELETE FROM messages WHERE id NOT IN " +
-                "(SELECT id FROM messages ORDER BY id DESC LIMIT 500)"
-        )
     }
 
     @Synchronized
     fun loadLast(limit: Int = 100): List<ChatLine> {
-        val safeLimit = limit.coerceIn(1, 500)
-        val result = mutableListOf<ChatLine>()
-        readableDatabase.rawQuery(
-            "SELECT speaker, body FROM messages ORDER BY id DESC LIMIT ?",
-            arrayOf(safeLimit.toString())
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                result.add(ChatLine(cursor.getString(0), cursor.getString(1)))
+        val secure = prefs ?: return emptyList()
+        return runCatching {
+            val items = JSONArray(secure.getString("messages", "[]"))
+            val start = (items.length() - limit.coerceIn(1, 500)).coerceAtLeast(0)
+            buildList {
+                for (i in start until items.length()) {
+                    val item = items.optJSONObject(i) ?: continue
+                    val speaker = item.optString("speaker", "")
+                    val body = item.optString("body", "")
+                    if (speaker.isNotBlank() && body.isNotBlank()) add(ChatLine(speaker, body))
+                }
             }
-        }
-        return result.asReversed()
+        }.getOrDefault(emptyList())
     }
 
     @Synchronized
     fun clearHistory() {
-        writableDatabase.delete("messages", null, null)
+        prefs?.edit()?.remove("messages")?.commit()
     }
 }

@@ -86,11 +86,19 @@ class JarvisAccessibilityService : AccessibilityService() {
     private fun tapTarget(raw: String): String {
         val target = raw.removePrefix("tap ").removePrefix("click ").removePrefix("पर टैप ").trim()
         if (target.isBlank()) return "Please specify what to tap"
+        val sensitiveActions = listOf(
+            "delete", "remove", "send", "pay", "payment", "purchase", "buy", "transfer",
+            "uninstall", "logout", "log out", "clear", "factory reset",
+            "डिलीट", "हटाओ", "भेजो", "भुगतान", "खरीद", "ट्रांसफर", "अनइंस्टॉल", "लॉगआउट", "मिटाओ"
+        )
+        if (sensitiveActions.any { target.contains(it) }) {
+            return "For safety, JARVIS will not perform this sensitive action automatically. Please confirm it manually on screen."
+        }
         val root = rootInActiveWindow ?: return "Screen is not available"
         val matches = try { root.findAccessibilityNodeInfosByText(target) } finally { root.recycle() }
         if (matches.isNullOrEmpty()) return "Couldn't find $target"
         return try {
-            val clickable = matches.firstOrNull { it.isClickable }
+            val clickable = matches.firstOrNull { it.isClickable && it.isVisibleToUser }
             if (clickable == null) "No clickable item named $target"
             else if (clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) "Tapped $target"
             else "Tap action failed for $target"
