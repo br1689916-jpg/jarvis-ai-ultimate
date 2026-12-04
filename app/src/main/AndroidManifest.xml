@@ -28,6 +28,8 @@
         <package android:name="com.snapchat.android"/>
     </queries>
     <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:label="JARVIS AI"
         android:icon="@drawable/jarvis_logo"
