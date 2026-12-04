@@ -1,6 +1,8 @@
 package com.jarvisai.assistant
 
 import android.os.Bundle
+import org.json.JSONArray
+import org.json.JSONObject
 import android.Manifest
 import android.os.Build
 import android.content.pm.PackageManager
@@ -172,6 +174,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             wakeWordPermission.launch(permissions.toTypedArray())
         }
     }
+    var memoryNotes by remember { mutableStateOf(PersonalMemory.load(store)) }
     var testResult by remember { mutableStateOf("") }
     var activeTab by remember { mutableStateOf("Home") }
     var reminderItems by remember { mutableStateOf(ReminderManager.load(store)) }
@@ -240,7 +243,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         status = "JARVIS THINKING..."
         scope.launch {
             val answer = withContext(Dispatchers.IO) {
-                AiEngine.chat(requestProvider, requestKey, requestModel, requestEndpoint, requestHistory, prompt)
+                AiEngine.chat(requestProvider, requestKey, requestModel, requestEndpoint, requestHistory,
+                    PersonalMemory.enrichPrompt(store, prompt))
             }
             messages.add(ChatLine("JARVIS", answer))
             ChatHistory.save(store, messages)
@@ -265,7 +269,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         status = "JARVIS ANALYZING PHOTO..."
         scope.launch {
             val answer = withContext(Dispatchers.IO) {
-                AiEngine.chatWithImage(requestProvider, requestKey, requestModel, requestEndpoint, requestHistory, prompt, imageBase64)
+                AiEngine.chatWithImage(requestProvider, requestKey, requestModel, requestEndpoint, requestHistory,
+                    PersonalMemory.enrichPrompt(store, prompt), imageBase64)
             }
             messages.add(ChatLine("JARVIS", answer))
             ChatHistory.save(store, messages)
@@ -293,6 +298,21 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             endpoint, { endpoint = it; store.put("endpoint_$provider", it) },
                             voiceLanguage = voiceLanguage,
                             setVoiceLanguage = { voiceLanguage = it; store.put("voiceLanguage", it) },
+                            memoryNotes = memoryNotes,
+                            onAddMemory = { note -> memoryNotes = PersonalMemory.add(store, note) },
+                            onRemoveMemory = { note -> memoryNotes = PersonalMemory.remove(store, note) },
+                            onExportData = {
+                                val export = JSONObject()
+                                    .put("chatHistory", JSONArray().also { array ->
+                                        ChatHistory.load(store).forEach { line -> array.put(JSONObject().put("who", line.who).put("text", line.text)) }
+                                    })
+                                    .put("personalMemory", JSONArray(PersonalMemory.exportJson(store)))
+                                    .toString(2)
+                                val send = Intent(Intent.ACTION_SEND).setType("application/json")
+                                    .putExtra(Intent.EXTRA_SUBJECT, "JARVIS AI data export")
+                                    .putExtra(Intent.EXTRA_TEXT, export)
+                                context.startActivity(Intent.createChooser(send, "Export JARVIS data"))
+                            },
                             testResult = testResult,
                             wakeWordEnabled = wakeWordEnabled,
                             onWakeWordToggle = { toggleWakeWord() },
@@ -669,6 +689,7 @@ private fun SettingsScreen(
     model: String, setModel: (String) -> Unit,
     endpoint: String, setEndpoint: (String) -> Unit,
     voiceLanguage: String, setVoiceLanguage: (String) -> Unit,
+    memoryNotes: List<String>, onAddMemory: (String) -> Unit, onRemoveMemory: (String) -> Unit, onExportData: () -> Unit,
     testResult: String, wakeWordEnabled: Boolean, onWakeWordToggle: () -> Unit,
     onAccessibilitySettings: () -> Unit,
     onClearHistory: () -> Unit,
@@ -697,6 +718,7 @@ private fun SettingsScreen(
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("LOCAL DATA", color = Cyan, fontWeight = FontWeight.Bold)
             Text("Clear the locally saved conversation history. This does not cancel your AI provider account or delete data held by that provider.", color = Muted, fontSize = 11.sp)
+            OutlinedButton(onClick = onExportData, modifier = Modifier.fillMaxWidth()) { Text("EXPORT JARVIS DATA") }
             OutlinedButton(onClick = { showClearHistoryDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("CLEAR CHAT HISTORY") }
         }
         if (showClearHistoryDialog) {
@@ -711,6 +733,22 @@ private fun SettingsScreen(
                     TextButton(onClick = { showClearHistoryDialog = false }) { Text("CANCEL") }
                 }
             )
+        }
+
+        var memoryDraft by remember { mutableStateOf("") }
+        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("PERSONAL MEMORY", color = Cyan, fontWeight = FontWeight.Bold)
+            Text("Only save notes you choose. Saved notes are encrypted on this phone and included in AI requests when relevant.", color = Muted, fontSize = 11.sp)
+            OutlinedTextField(value = memoryDraft, onValueChange = { memoryDraft = it.take(500) }, modifier = Modifier.fillMaxWidth(), label = { Text("Save a preference or useful fact") })
+            Button(onClick = { onAddMemory(memoryDraft); memoryDraft = "" }, enabled = memoryDraft.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("SAVE TO MEMORY") }
+            if (memoryNotes.isEmpty()) Text("No saved personal notes.", color = Muted, fontSize = 11.sp)
+            memoryNotes.forEach { note ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(note, color = WhiteBlue, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onRemoveMemory(note) }) { Text("DELETE", color = Color(0xFFFF7185)) }
+                }
+                Divider(color = Line)
+            }
         }
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("HEY JARVIS • HOME SCREEN MODE", color = Cyan, fontWeight = FontWeight.Bold)
