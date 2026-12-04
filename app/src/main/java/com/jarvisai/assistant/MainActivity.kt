@@ -630,7 +630,7 @@ private fun SettingsPanel(
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Provider: $provider") }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 listOf("Gemini", "OpenAI", "Claude", "Groq", "OpenRouter", "DeepSeek", "Custom OpenAI-compatible").forEach { option ->
-                    DropdownMenuItem(text = { Text(option) }, onClick = { setProvider(option); setModel(defaultModel(option)); expanded = false })
+                    DropdownMenuItem(text = { Text(option) }, onClick = { setProvider(option); expanded = false })
                 }
             }
         }
