@@ -107,13 +107,14 @@ class WakeWordService : Service() {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun startDetector() {
         if (!active || detector != null) return
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-            updateNotification("Overlay permission is off. Open JARVIS settings to enable it.")
+            updateNotification("Overlay permission is off. Background listening stopped. Enable overlay permission and start again.")
+            stopEverything()
             return
         }
         try {
