@@ -19,13 +19,13 @@ object AccessibilityCommandPolicy {
         "आगे", "हाँ", "ठीक", "ओटीपी", "पासवर्ड", "लॉगिन", "आदेश", "भुगतान करें"
     )
 
-    fun normalize(raw: String): String = raw.lowercase(Locale.ROOT)
-        .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
-        .removePrefix("please ")
-        .removePrefix("कृपया ")
-        .trim()
+    fun normalize(raw: String): String {
+        val cleaned = raw.lowercase(Locale.ROOT)
+            .filter { it.isLetterOrDigit() || it.isWhitespace() }
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return cleaned.removePrefix("please ").removePrefix("कृपया ").trim()
+    }
 
     fun extractTapTarget(command: String): String? {
         val normalized = normalize(command)
@@ -42,8 +42,7 @@ object AccessibilityCommandPolicy {
     fun isSensitiveTapTarget(target: String): Boolean {
         val normalized = normalize(target)
         if (normalized.isBlank()) return true
-        return sensitiveTerms.any { term ->
-            Regex("(^|\\s)${Regex.escape(term)}(?=\\s|$)").containsMatchIn(normalized)
-        }
+        // Conservative substring matching intentionally fails closed for risky labels.
+        return sensitiveTerms.any { term -> normalized.contains(normalize(term)) }
     }
 }
