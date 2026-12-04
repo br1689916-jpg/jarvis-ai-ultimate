@@ -202,11 +202,16 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         message = ""
         messages.add(ChatLine("YOU", prompt))
         ChatHistory.save(store, messages)
+        val requestProvider = provider
+        val requestKey = apiKey
+        val requestModel = model
+        val requestEndpoint = endpoint
+        val requestHistory = messages.dropLast(1).takeLast(12).toList()
         busy = true
         status = "JARVIS THINKING..."
         scope.launch {
             val answer = withContext(Dispatchers.IO) {
-                AiEngine.chat(provider, apiKey, model, endpoint, messages.dropLast(1).takeLast(12), prompt)
+                AiEngine.chat(requestProvider, requestKey, requestModel, requestEndpoint, requestHistory, prompt)
             }
             messages.add(ChatLine("JARVIS", answer))
             ChatHistory.save(store, messages)
@@ -222,11 +227,16 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         message = ""
         messages.add(ChatLine("YOU", prompt))
         ChatHistory.save(store, messages)
+        val requestProvider = provider
+        val requestKey = apiKey
+        val requestModel = model
+        val requestEndpoint = endpoint
+        val requestHistory = messages.dropLast(1).takeLast(12).toList()
         busy = true
         status = "JARVIS ANALYZING PHOTO..."
         scope.launch {
             val answer = withContext(Dispatchers.IO) {
-                AiEngine.chatWithImage(provider, apiKey, model, endpoint, messages.dropLast(1).takeLast(12), prompt, imageBase64)
+                AiEngine.chatWithImage(requestProvider, requestKey, requestModel, requestEndpoint, requestHistory, prompt, imageBase64)
             }
             messages.add(ChatLine("JARVIS", answer))
             ChatHistory.save(store, messages)
@@ -577,7 +587,7 @@ private fun SettingsScreen(
                     }
                 }
             }
-            Text("Hinglish uses Hindi recognition with mixed-language speech. The actual spoken voice depends on the voices installed on Android.", color = Muted, fontSize = 10.sp)
+            Text("Hinglish uses Hindi recognition with mixed-language speech. The actual spoken voice depends on the voices installed on Android. Restart background listening after changing this setting.", color = Muted, fontSize = 10.sp)
         }
         var showClearHistoryDialog by remember { mutableStateOf(false) }
         var showAccessibilityDisclosure by remember { mutableStateOf(false) }
