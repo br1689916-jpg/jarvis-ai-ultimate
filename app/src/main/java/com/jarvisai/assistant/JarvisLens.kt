@@ -1,6 +1,5 @@
 package com.jarvisai.assistant
 
-import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -17,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 
 @Composable
 fun JarvisLensScreen(onAsk: (String) -> Unit) {
@@ -28,25 +28,35 @@ fun JarvisLensScreen(onAsk: (String) -> Unit) {
             status = "Photo capture cancel hua."
         } else {
             scanning = true
-            status = "Image scan ho rahi hai..."
-            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            recognizer.process(InputImage.fromBitmap(image, 0))
-                .addOnSuccessListener { result ->
-                    recognizedText = result.text
-                    status = if (result.text.isBlank()) "Koi readable text nahi mila. Clear photo dobara lein." else "Scan complete • ${result.text.length} characters"
+            status = "Hindi aur English text scan ho raha hai..."
+            val input = InputImage.fromBitmap(image, 0)
+            val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            val devanagari = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
+            var latinText = ""
+            var devanagariText = ""
+            var finished = 0
+            fun finishOne() {
+                finished += 1
+                if (finished == 2) {
+                    val combined = listOf(latinText, devanagariText).filter { it.isNotBlank() }.distinct()
+                    recognizedText = combined.joinToString("\n")
+                    status = if (recognizedText.isBlank()) "Readable text nahi mila. Clear photo dobara lein." else "Scan complete • Hindi + English OCR"
                     scanning = false
-                    recognizer.close()
+                    latin.close()
+                    devanagari.close()
                 }
-                .addOnFailureListener {
-                    status = "Scan fail hua: ${it.localizedMessage ?: "Unknown error"}"
-                    scanning = false
-                    recognizer.close()
-                }
+            }
+            latin.process(input)
+                .addOnSuccessListener { latinText = it.text; finishOne() }
+                .addOnFailureListener { finishOne() }
+            devanagari.process(input)
+                .addOnSuccessListener { devanagariText = it.text; finishOne() }
+                .addOnFailureListener { finishOne() }
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("JARVIS LENS", style = MaterialTheme.typography.headlineSmall, color = Color(0xFF12D9FF))
-        Text("Kisi kitab, document, board ya printed question ko camera se scan karein. OCR device par chalega; AI ko bhejne se pehle text aap dekh sakte hain.")
+        Text("Kitab, document, board ya printed question scan karein. Hindi aur English OCR device par chalega; AI ko bhejne se pehle text aap review aur edit kar sakte hain.")
         Button(onClick = { camera.launch(null) }, modifier = Modifier.fillMaxWidth(), enabled = !scanning) {
             Icon(Icons.Default.CameraAlt, contentDescription = null)
             Spacer(Modifier.width(8.dp))
@@ -61,7 +71,7 @@ fun JarvisLensScreen(onAsk: (String) -> Unit) {
                 Text("ASK JARVIS ABOUT THIS")
             }
         } else {
-            Text("Tip: Achhi roshni rakhein, page ko seedha rakhein aur text ko frame mein poora laayein.")
+            Text("Tip: Achhi roshni rakhein, page seedha rakhein aur text ko frame mein poora laayein.")
         }
         Text("Privacy: OCR on-device hai. 'Ask JARVIS' dabane par recognized text configured AI provider ko bheja jayega.", style = MaterialTheme.typography.bodySmall)
     }
