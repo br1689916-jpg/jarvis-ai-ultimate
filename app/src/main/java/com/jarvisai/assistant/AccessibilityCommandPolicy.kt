@@ -21,7 +21,13 @@ object AccessibilityCommandPolicy {
 
     fun normalize(raw: String): String {
         val cleaned = raw.lowercase(Locale.ROOT)
-            .filter { it.isLetterOrDigit() || it.isWhitespace() }
+            .filter {
+                val type = Character.getType(it)
+                it.isLetterOrDigit() || it.isWhitespace() ||
+                    type == Character.NON_SPACING_MARK.toInt() ||
+                    type == Character.COMBINING_SPACING_MARK.toInt() ||
+                    type == Character.ENCLOSING_MARK.toInt()
+            }
             .replace(Regex("\\s+"), " ")
             .trim()
         return cleaned.removePrefix("please ").removePrefix("कृपया ").trim()
