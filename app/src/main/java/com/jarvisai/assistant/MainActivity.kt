@@ -220,6 +220,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             onSettings = { activeTab = "Settings" }
                         )
                         "Analytics" -> AnalyticsScreen()
+                        "Lens" -> JarvisLensScreen(onAsk = { message = it; activeTab = "Home" })
                         "AI Tools" -> AiToolsScreen(onPrompt = { message = it; activeTab = "Home" })
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
@@ -574,6 +575,7 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
         Triple("Home", Icons.Default.Home, "Home"),
         Triple("Services", Icons.Default.Apps, "Services"),
         Triple("Analytics", Icons.Default.ShowChart, "Analytics"),
+        Triple("Lens", Icons.Default.CameraAlt, "JARVIS Lens"),
         Triple("AI Tools", Icons.Default.Psychology, "AI Tools"),
         Triple("Settings", Icons.Default.Settings, "Settings")
     )
