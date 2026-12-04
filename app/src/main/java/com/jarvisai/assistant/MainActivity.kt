@@ -225,7 +225,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             onSettings = { activeTab = "Settings" }
                         )
                         "Analytics" -> AnalyticsScreen()
-                        "Lens" -> JarvisLensScreen(onAsk = { message = it; activeTab = "Home" })
+                        "Lens" -> JarvisLensScreen(onAsk = { message = it; activeTab = "Home"; sendMessage() })
                         "AI Tools" -> AiToolsScreen(onPrompt = { message = it; activeTab = "Home" })
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
