@@ -313,7 +313,7 @@ class WakeWordService : Service() {
             val answer = AiEngine.chat(
                 provider,
                 store.get("apiKey_$provider", store.get("apiKey", "")),
-                store.get("model_$provider", store.get("model", "gemini-3.8-flash")),
+                store.get("model_$provider", if (provider == "Gemini") store.get("model", "gemini-3.8-flash") else defaultModelFor(provider)),
                 store.get("endpoint_$provider", store.get("endpoint", "")),
                 history, query
             )
@@ -329,6 +329,16 @@ class WakeWordService : Service() {
                 }
             }
         }
+    }
+
+    private fun defaultModelFor(provider: String): String = when (provider) {
+        "Gemini" -> "gemini-3.8-flash"
+        "OpenAI" -> "gpt-4o-mini"
+        "Claude" -> "claude-3-5-haiku-latest"
+        "Groq" -> "openai/gpt-oss-120b"
+        "OpenRouter" -> "openai/gpt-4o-mini"
+        "DeepSeek" -> "deepseek-chat"
+        else -> "your-model-name"
     }
 
     private fun stopRecognizer() {
