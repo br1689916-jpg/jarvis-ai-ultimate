@@ -199,10 +199,10 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (activeTab) {
                         "Settings" -> SettingsScreen(
-                            provider, { provider = it; store.put("provider", it); model = defaultModel(it); store.put("model", model) },
-                            apiKey, { apiKey = it; store.put("apiKey", it) },
-                            model, { model = it; store.put("model", it) },
-                            endpoint, { endpoint = it; store.put("endpoint", it) },
+                            provider, { provider = it; if (!store.put("provider", it)) status = "SECURE STORAGE ERROR"; model = defaultModel(it); if (!store.put("model", model)) status = "SECURE STORAGE ERROR" },
+                            apiKey, { apiKey = it; status = if (store.put("apiKey", it)) "API KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
+                            model, { model = it; if (!store.put("model", it)) status = "SECURE STORAGE ERROR" },
+                            endpoint, { endpoint = it; if (!store.put("endpoint", it)) status = "SECURE STORAGE ERROR" },
                             testResult = testResult,
                             wakeWordEnabled = wakeWordEnabled,
                             onWakeWordToggle = { toggleWakeWord() },
