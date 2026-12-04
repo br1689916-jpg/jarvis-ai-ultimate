@@ -202,8 +202,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (activeTab) {
                         "Settings" -> SettingsScreen(
-                            provider, { provider = it; store.put("provider", it); model = defaultModel(it); store.put("model", model) },
-                            apiKey, { apiKey = it; store.put("apiKey", it) },
+                            provider, { provider = it; store.put("provider", it); apiKey = store.get("apiKey_$it", ""); endpoint = store.get("endpoint_$it", ""); model = defaultModel(it); store.put("model", model) },
+                            apiKey, { apiKey = it; store.put("apiKey_$provider", it) },
                             model, { model = it; store.put("model", it) },
                             endpoint, { endpoint = it; store.put("endpoint_$provider", it) },
                             testResult = testResult,
