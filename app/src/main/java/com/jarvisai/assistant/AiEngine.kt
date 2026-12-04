@@ -10,41 +10,80 @@ import java.util.concurrent.TimeUnit
 
 object AiEngine {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(25, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
-    fun test(provider: String, key: String, model: String, endpoint: String): String {
-        return try {
+    fun test(provider: String, key: String, model: String, endpoint: String): String =
+        try {
             request(provider, key, model, endpoint, emptyList(), "Reply with exactly: CONNECTION_OK")
             "CONNECTION SUCCESS • $provider"
-        } catch (e: Exception) { "CONNECTION FAILED: ${e.message ?: "Unknown error"}" }
+        } catch (e: Exception) {
+            "CONNECTION FAILED • ${safeError(e)}"
+        }
+
+    fun chat(provider: String, key: String, model: String, endpoint: String, history: List<ChatLine>, prompt: String): String =
+        try {
+            request(provider, key, model, endpoint, history, prompt)
+        } catch (e: Exception) {
+            "ERROR: ${safeError(e)}"
+        }
+
+    private fun safeError(error: Exception): String {
+        val message = error.message.orEmpty()
+        return when {
+            message.contains("401") || message.contains("403") -> "API key invalid or provider access denied"
+            message.contains("429") -> "Rate limit or quota reached. Please retry later"
+            message.contains("UnknownHost") || message.contains("timeout", true) -> "Network unavailable or request timed out"
+            message.startsWith("HTTP ") -> message.substringBefore(":").take(80)
+            else -> error.javaClass.simpleName.ifBlank { "Request failed" }
+        }
     }
 
-    fun chat(provider: String, key: String, model: String, endpoint: String, history: List<ChatLine>, prompt: String): String {
-        return try { request(provider, key, model, endpoint, history, prompt) }
-        catch (e: Exception) { "ERROR: ${e.message ?: "Request failed"}" }
-    }
-
-    private fun request(provider: String, key: String, model: String, endpoint: String,
-                        history: List<ChatLine>, prompt: String): String {
+    private fun request(
+        provider: String,
+        key: String,
+        model: String,
+        endpoint: String,
+        history: List<ChatLine>,
+        prompt: String
+    ): String {
         require(key.isNotBlank()) { "API key is empty" }
+        require(model.isNotBlank()) { "Model ID is empty" }
+
         val url: String
         val body: JSONObject
-        val builder = Request.Builder()
+        val builder = Request.Builder().header("Content-Type", "application/json")
+
         when (provider) {
             "Gemini" -> {
-                url = (if (endpoint.isNotBlank()) endpoint.trimEnd('/') else "https://generativelanguage.googleapis.com") +
-                    "/v1beta/models/$model:generateContent?key=$key"
-                val parts = JSONArray().put(JSONObject().put("text", prompt))
-                body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts)))
-                builder.header("Content-Type", "application/json")
+                val base = endpoint.trim().ifBlank { "https://generativelanguage.googleapis.com" }.trimEnd('/')
+                url = "$base/v1beta/models/$model:generateContent"
+                val contents = JSONArray()
+                history.takeLast(12).forEach { line ->
+                    contents.put(
+                        JSONObject()
+                            .put("role", if (line.who == "YOU") "user" else "model")
+                            .put("parts", JSONArray().put(JSONObject().put("text", line.text)))
+                    )
+                }
+                contents.put(JSONObject().put("role", "user")
+                    .put("parts", JSONArray().put(JSONObject().put("text", prompt))))
+                body = JSONObject().put("contents", contents)
+                    .put("generationConfig", JSONObject().put("temperature", 0.7).put("maxOutputTokens", 2048))
+                builder.header("x-goog-api-key", key)
             }
             "Claude" -> {
-                url = if (endpoint.isNotBlank()) endpoint else "https://api.anthropic.com/v1/messages"
-                val msgs = JSONArray().put(JSONObject().put("role", "user").put("content", prompt))
-                body = JSONObject().put("model", model).put("max_tokens", 1024).put("messages", msgs)
+                url = endpoint.trim().ifBlank { "https://api.anthropic.com/v1/messages" }
+                val msgs = JSONArray()
+                history.takeLast(12).forEach { line ->
+                    msgs.put(JSONObject().put("role", if (line.who == "YOU") "user" else "assistant").put("content", line.text))
+                }
+                msgs.put(JSONObject().put("role", "user").put("content", prompt))
+                body = JSONObject().put("model", model).put("max_tokens", 2048).put("messages", msgs)
                 builder.header("x-api-key", key).header("anthropic-version", "2023-06-01")
-                    .header("anthropic-dangerous-direct-browser-access", "true")
             }
             else -> {
                 val base = when (provider) {
@@ -52,27 +91,43 @@ object AiEngine {
                     "Groq" -> "https://api.groq.com/openai/v1"
                     "OpenRouter" -> "https://openrouter.ai/api/v1"
                     "DeepSeek" -> "https://api.deepseek.com/v1"
-                    else -> endpoint
+                    else -> endpoint.trim()
                 }
                 require(base.isNotBlank()) { "Custom API URL required" }
                 url = if (base.endsWith("/chat/completions")) base else base.trimEnd('/') + "/chat/completions"
                 val msgs = JSONArray()
-                history.forEach { msgs.put(JSONObject().put("role", if (it.who == "YOU") "user" else "assistant").put("content", it.text)) }
+                history.takeLast(12).forEach { line ->
+                    msgs.put(JSONObject().put("role", if (line.who == "YOU") "user" else "assistant").put("content", line.text))
+                }
                 msgs.put(JSONObject().put("role", "user").put("content", prompt))
                 body = JSONObject().put("model", model).put("messages", msgs).put("temperature", 0.7)
                 builder.header("Authorization", "Bearer $key")
             }
         }
-        val req = builder.url(url).post(body.toString().toRequestBody(jsonType)).build()
-        client.newCall(req).execute().use { response ->
+
+        val request = builder.url(url).post(body.toString().toRequestBody(jsonType)).build()
+        client.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}: ${raw.take(350)}")
+            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
             val obj = JSONObject(raw)
             return when (provider) {
-                "Gemini" -> obj.getJSONArray("candidates").getJSONObject(0)
-                    .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
-                "Claude" -> obj.getJSONArray("content").getJSONObject(0).getString("text")
-                else -> obj.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+                "Gemini" -> {
+                    val candidates = obj.optJSONArray("candidates") ?: throw IllegalStateException("No response candidate")
+                    val parts = candidates.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+                        ?: throw IllegalStateException("Empty AI response")
+                    (0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text") }
+                        .filter { it.isNotBlank() }.joinToString("\n")
+                        .ifBlank { throw IllegalStateException("Empty AI response") }
+                }
+                "Claude" -> {
+                    val blocks = obj.optJSONArray("content") ?: throw IllegalStateException("Empty AI response")
+                    (0 until blocks.length()).mapNotNull { blocks.optJSONObject(it)?.optString("text") }
+                        .filter { it.isNotBlank() }.joinToString("\n")
+                        .ifBlank { throw IllegalStateException("Empty AI response") }
+                }
+                else -> obj.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
+                    ?.optString("content")?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("Empty AI response")
             }
         }
     }
