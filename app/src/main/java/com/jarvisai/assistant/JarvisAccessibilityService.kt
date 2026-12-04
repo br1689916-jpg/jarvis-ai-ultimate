@@ -15,20 +15,28 @@ class JarvisAccessibilityService : AccessibilityService() {
 
     fun runVoiceCommand(raw: String): String? {
         val q = raw.lowercase(Locale.ROOT)
-        return when {
-            q.contains("back") || q.contains("पीछे") || q.contains("वापस") -> globalAction(GLOBAL_ACTION_BACK, "Going back")
-            q.contains("home") || q.contains("होम स्क्रीन") || q.contains("होम पर") -> globalAction(GLOBAL_ACTION_HOME, "Going home")
-            q.contains("recent") || q.contains("recent apps") || q.contains("हाल के ऐप") -> globalAction(GLOBAL_ACTION_RECENTS, "Opening recent apps")
-            q.contains("notification") || q.contains("नोटिफिकेशन") -> globalAction(GLOBAL_ACTION_NOTIFICATIONS, "Opening notifications")
-            q.contains("quick settings") || q.contains("क्विक सेटिंग") -> globalAction(GLOBAL_ACTION_QUICK_SETTINGS, "Opening quick settings")
-            q.contains("swipe left") || q.contains("बाएं स्वाइप") || q.contains("बाईं तरफ स्वाइप") -> swipe(0.85f, 0.5f, 0.15f, 0.5f, "Swiping left")
-            q.contains("swipe right") || q.contains("दाएं स्वाइप") || q.contains("दाईं तरफ स्वाइप") -> swipe(0.15f, 0.5f, 0.85f, 0.5f, "Swiping right")
-            q.contains("swipe up") || q.contains("ऊपर स्वाइप") -> swipe(0.5f, 0.8f, 0.5f, 0.2f, "Swiping up")
-            q.contains("swipe down") || q.contains("नीचे स्वाइप") -> swipe(0.5f, 0.2f, 0.5f, 0.8f, "Swiping down")
-            q.contains("scroll down") || q.contains("नीचे स्क्रॉल") || q.contains("नीचे करो") -> scroll(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, "Scrolling down")
-            q.contains("scroll up") || q.contains("ऊपर स्क्रॉल") || q.contains("ऊपर करो") -> scroll(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, "Scrolling up")
-            q.contains("tap ") || q.contains("click ") || q.contains("पर टैप") || q.contains("दबाओ") -> tapTarget(raw)
-            else -> null
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        val normalized = q.removePrefix("please ").removePrefix("कृपया ")
+        return when (normalized) {
+            "back", "go back", "press back", "पीछे", "वापस", "वापस जाओ" ->
+                globalAction(GLOBAL_ACTION_BACK, "Going back")
+            "home", "go home", "home screen", "होम", "होम स्क्रीन", "होम पर जाओ" ->
+                globalAction(GLOBAL_ACTION_HOME, "Going home")
+            "recent", "recent apps", "open recent apps", "हाल के ऐप", "हाल के ऐप खोलो" ->
+                globalAction(GLOBAL_ACTION_RECENTS, "Opening recent apps")
+            "notifications", "open notifications", "notification panel", "नोटिफिकेशन", "नोटिफिकेशन खोलो" ->
+                globalAction(GLOBAL_ACTION_NOTIFICATIONS, "Opening notifications")
+            "quick settings", "open quick settings", "क्विक सेटिंग", "क्विक सेटिंग खोलो" ->
+                globalAction(GLOBAL_ACTION_QUICK_SETTINGS, "Opening quick settings")
+            "swipe left", "बाएं स्वाइप", "बाईं तरफ स्वाइप" -> swipe(0.85f, 0.5f, 0.15f, 0.5f, "Swiping left")
+            "swipe right", "दाएं स्वाइप", "दाईं तरफ स्वाइप" -> swipe(0.15f, 0.5f, 0.85f, 0.5f, "Swiping right")
+            "swipe up", "ऊपर स्वाइप" -> swipe(0.5f, 0.8f, 0.5f, 0.2f, "Swiping up")
+            "swipe down", "नीचे स्वाइप" -> swipe(0.5f, 0.2f, 0.5f, 0.8f, "Swiping down")
+            "scroll down", "नीचे स्क्रॉल" -> scroll(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, "Scrolling down")
+            "scroll up", "ऊपर स्क्रॉल" -> scroll(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, "Scrolling up")
+            else -> if (normalized.startsWith("tap ") || normalized.startsWith("click ") ||
+                normalized.startsWith("पर टैप ") || normalized.endsWith(" दबाओ")) tapTarget(raw) else null
         }
     }
 
