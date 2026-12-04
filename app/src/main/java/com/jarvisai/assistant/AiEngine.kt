@@ -38,6 +38,28 @@ object AiEngine {
         "ERROR: ${safeError(e)}"
     }
 
+    private fun executeWithRetry(request: Request): String {
+        var lastFailure: Exception? = null
+        for (attempt in 0..2) {
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) return response.body?.string().orEmpty()
+                    val failure = IllegalStateException("HTTP ${response.code}")
+                    if ((response.code == 429 || response.code in 500..599) && attempt < 2) {
+                        lastFailure = failure
+                    } else {
+                        throw failure
+                    }
+                }
+            } catch (error: java.io.IOException) {
+                lastFailure = error
+                if (attempt == 2) throw error
+            }
+            Thread.sleep(500L * (attempt + 1))
+        }
+        throw lastFailure ?: IllegalStateException("Request failed after retries")
+    }
+
     private fun safeError(error: Exception): String {
         val message = error.message.orEmpty()
         return when {
@@ -142,10 +164,8 @@ object AiEngine {
                 !address.isMulticastAddress
         }) { "Private or local API endpoints are not allowed" }
         val request = builder.url(url).post(body.toString().toRequestBody(jsonType)).build()
-        client.newCall(request).execute().use { response ->
-            val raw = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
-            val obj = JSONObject(raw)
+        val raw = executeWithRetry(request)
+        val obj = JSONObject(raw)
             return when (provider) {
                 "Gemini" -> {
                     val candidates = obj.optJSONArray("candidates") ?: throw IllegalStateException("No response candidate")
