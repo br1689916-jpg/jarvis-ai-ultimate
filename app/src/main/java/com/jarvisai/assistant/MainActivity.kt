@@ -139,7 +139,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("READY • API NOT TESTED") }
-    var wakeWordEnabled by remember { mutableStateOf(WakeWordService.isRunning) }
+    val wakeWordEnabled by WakeWordService.running.collectAsState()
     val wakeWordPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
@@ -148,17 +148,14 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         if (micGranted) {
             val serviceIntent = Intent(context, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent) else context.startService(serviceIntent)
-            wakeWordEnabled = true
             status = "HEY JARVIS LISTENING IN BACKGROUND"
         } else {
-            wakeWordEnabled = false
             status = "MICROPHONE PERMISSION REQUIRED"
         }
     }
     fun toggleWakeWord() {
         if (wakeWordEnabled) {
             context.startService(Intent(context, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
-            wakeWordEnabled = false
             status = "WAKE WORD STOPPED"
         } else {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
