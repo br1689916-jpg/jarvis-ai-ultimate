@@ -226,11 +226,13 @@ class WakeWordService : Service() {
                     override fun onBufferReceived(buffer: ByteArray?) {}
                     override fun onEndOfSpeech() { statusView?.text = "Thinking…" }
                     override fun onError(error: Int) {
+                        if (!active) return
                         stopRecognizer()
                         statusView?.text = "Couldn't hear that. Tap TALK to retry."
                         main.postDelayed({ startDetector() }, 2500)
                     }
                     override fun onResults(results: android.os.Bundle?) {
+                        if (!active) return
                         val query = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                         stopRecognizer()
                         if (query.isBlank()) { statusView?.text = "No speech detected."; main.postDelayed({ startDetector() }, 1800); return }
@@ -365,6 +367,7 @@ class WakeWordService : Service() {
     }
 
     private fun askAi(query: String) {
+        if (!active) return
         if (handleDeviceCommand(query)) return
         worker.execute {
             val store = SecureStore(this)
