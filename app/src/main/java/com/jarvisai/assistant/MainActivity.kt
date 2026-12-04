@@ -146,7 +146,10 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var activeTab by remember { mutableStateOf("Home") }
 
     val messages = remember {
-        mutableStateListOf(ChatLine("JARVIS", "नमस्ते! मैं JARVIS हूँ। अपनी API key सेट करके मुझसे बात शुरू करें।"))
+        mutableStateListOf<ChatLine>().apply {
+            addAll(ChatHistory.load(store))
+            if (isEmpty()) add(ChatLine("JARVIS", "नमस्ते! मैं JARVIS हूँ। अपनी API key सेट करके मुझसे बात शुरू करें।"))
+        }
     }
 
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -168,6 +171,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         if (prompt.isBlank() || busy) return
         message = ""
         messages.add(ChatLine("YOU", prompt))
+        ChatHistory.save(store, messages)
         busy = true
         status = "JARVIS THINKING..."
         scope.launch {
@@ -175,6 +179,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                 AiEngine.chat(provider, apiKey, model, endpoint, messages.dropLast(1).takeLast(12), prompt)
             }
             messages.add(ChatLine("JARVIS", answer))
+            ChatHistory.save(store, messages)
             if (!answer.startsWith("ERROR:")) speak(answer)
             status = if (answer.startsWith("ERROR:")) "CHECK API SETTINGS" else "SYSTEM ONLINE • READY"
             busy = false
