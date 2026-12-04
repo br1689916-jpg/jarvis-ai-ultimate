@@ -7,6 +7,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.net.URI
 
 object AiEngine {
     private val client = OkHttpClient.Builder()
@@ -36,6 +37,16 @@ object AiEngine {
         "ERROR: ${safeError(e)}"
     }
 
+    private fun validateCustomEndpoint(endpoint: String) {
+        if (endpoint.isBlank()) return
+        val uri = try { URI(endpoint.trim()) } catch (_: Exception) {
+            throw IllegalArgumentException("Custom API URL is invalid")
+        }
+        require(uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null) {
+            "Custom API URL must use HTTPS and a valid host (no embedded credentials or fragments)"
+        }
+    }
+
     private fun safeError(error: Exception): String {
         val message = error.message.orEmpty()
         return when {
@@ -58,6 +69,7 @@ object AiEngine {
     ): String {
         require(key.isNotBlank()) { "API key is empty" }
         require(model.isNotBlank()) { "Model ID is empty" }
+        validateCustomEndpoint(endpoint)
 
         val url: String
         val body: JSONObject
