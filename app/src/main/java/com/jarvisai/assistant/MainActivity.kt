@@ -396,7 +396,7 @@ private fun ImageGallery(query: String, results: List<ImageSearchResult>) {
                     Text(item.title, color = WhiteBlue, fontSize = 11.sp, maxLines = 2)
                     Text(
                         if (item.license.isBlank()) "Wikimedia Commons • Open source page for details"
-                        else "License: \${item.license} • Wikimedia Commons",
+                        else "License: ${item.license} • Wikimedia Commons",
                         color = Muted, fontSize = 9.sp, maxLines = 2
                     )
                     Text("VIEW SOURCE", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
