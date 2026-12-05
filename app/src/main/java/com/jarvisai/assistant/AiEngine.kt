@@ -14,6 +14,7 @@ object AiEngine {
         .connectTimeout(20, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
+    private val jarvisStyle = "You are JARVIS, a helpful personal assistant and friendly companion. Answer briefly and directly. Give only the key information, usually 1-3 short sentences. Avoid filler, repeated points, long introductions, unnecessary warnings, excessive headings, emojis, decorative symbols and markdown tables. Use simple natural Hindi, English or Hinglish matching the user's language. Use short bullets only when listing steps or multiple items. Give more detail only when the user explicitly asks for detail, or when essential for safety or correctness. Never omit an important step, limitation, safety warning, or requested feature just to be brief. For coding, troubleshooting and instructions, include the complete necessary solution but explain it concisely. Keep all existing capabilities and follow the user's actual request."
 
     fun test(provider: String, key: String, model: String, endpoint: String): String =
         try {
@@ -47,7 +48,9 @@ object AiEngine {
                 }
                 contents.put(JSONObject().put("role", "user")
                     .put("parts", JSONArray().put(JSONObject().put("text", prompt))))
-                body = JSONObject().put("contents", contents)
+                body = JSONObject()
+                    .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", jarvisStyle))))
+                    .put("contents", contents)
                 builder.header("x-goog-api-key", key)
             }
             "Claude" -> {
@@ -58,7 +61,8 @@ object AiEngine {
                         .put("content", line.text))
                 }
                 msgs.put(JSONObject().put("role", "user").put("content", prompt))
-                body = JSONObject().put("model", model).put("max_tokens", 2048).put("messages", msgs)
+                body = JSONObject().put("model", model).put("max_tokens", 2048)
+                    .put("system", jarvisStyle).put("messages", msgs)
                 builder.header("x-api-key", key).header("anthropic-version", "2023-06-01")
             }
             else -> {
@@ -78,7 +82,9 @@ object AiEngine {
                         .put("content", line.text))
                 }
                 msgs.put(JSONObject().put("role", "user").put("content", prompt))
-                body = JSONObject().put("model", model).put("messages", msgs).put("temperature", 0.7)
+                val messagesWithStyle = JSONArray().put(JSONObject().put("role", "system").put("content", jarvisStyle))
+                for (i in 0 until msgs.length()) messagesWithStyle.put(msgs.getJSONObject(i))
+                body = JSONObject().put("model", model).put("messages", messagesWithStyle).put("temperature", 0.5)
                 builder.header("Authorization", "Bearer $key")
             }
         }
