@@ -1,0 +1,16 @@
+{
+  "name": "jarvis-social-backend",
+  "private": true,
+  "description": "Firebase Cloud Functions backend for JARVIS Instagram and YouTube integrations",
+  "engines": {
+    "node": "20"
+  },
+  "main": "index.js",
+  "scripts": {
+    "lint": "node --check index.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  }
+}
