@@ -211,7 +211,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                 AiEngine.chat(provider, apiKey, model, endpoint, requestHistory, prompt)
             }
             val imageTask = requestedImage?.let { query ->
-                kotlinx.coroutines.async(Dispatchers.IO) {
+                async(Dispatchers.IO) {
                     runCatching { ImageSearch.search(query, limit = 8) }
                 }
             }
