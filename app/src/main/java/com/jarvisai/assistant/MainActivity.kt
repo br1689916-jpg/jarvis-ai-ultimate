@@ -264,6 +264,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             }, busy
                         )
                         "Services" -> ServicesScreen(
+                            onLens = { context.startActivity(Intent(context, CameraOcrActivity::class.java)) },
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
                             onCalendar = {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)) }
@@ -293,6 +294,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
                             imageResults = imageResults, imageSearchLabel = imageSearchLabel,
+                            onLens = { context.startActivity(Intent(context, CameraOcrActivity::class.java)) },
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
                             onCalendar = {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)) }
@@ -442,7 +444,7 @@ private fun CoreLogo() {
 private fun HomeScreen(
     provider: String, status: String, busy: Boolean, messages: List<ChatLine>,
     imageResults: List<ImageSearchResult>, imageSearchLabel: String,
-    onYouTube: () -> Unit, onCalendar: () -> Unit
+    onLens: () -> Unit, onYouTube: () -> Unit, onCalendar: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 10.dp),
@@ -510,6 +512,7 @@ private fun HomeScreen(
 
         Text("QUICK ACTIONS", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickAction("Lens", Icons.Default.DocumentScanner, onLens, Modifier.weight(1f))
             QuickAction("YouTube", Icons.Default.PlayCircle, onYouTube, Modifier.weight(1f))
             QuickAction("Calendar", Icons.Default.CalendarMonth, onCalendar, Modifier.weight(1f))
         }
@@ -600,11 +603,12 @@ private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector
 }
 
 @Composable
-private fun ServicesScreen(onYouTube: () -> Unit, onCalendar: () -> Unit, onSettings: () -> Unit, onConnectApps: () -> Unit) {
+private fun ServicesScreen(onLens: () -> Unit, onYouTube: () -> Unit, onCalendar: () -> Unit, onSettings: () -> Unit, onConnectApps: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("SERVICES", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("Quick access to useful actions on your phone.", color = Muted, fontSize = 12.sp)
         SectionCard("APPS & SHORTCUTS", Icons.Default.Apps) {
+            QuickAction("Open Lens • Hindi + English OCR", Icons.Default.DocumentScanner, onLens, Modifier.fillMaxWidth())
             QuickAction("Open YouTube", Icons.Default.PlayCircle, onYouTube, Modifier.fillMaxWidth())
             QuickAction("Open Calendar", Icons.Default.CalendarMonth, onCalendar, Modifier.fillMaxWidth())
             QuickAction("AI Settings", Icons.Default.Settings, onSettings, Modifier.fillMaxWidth())
