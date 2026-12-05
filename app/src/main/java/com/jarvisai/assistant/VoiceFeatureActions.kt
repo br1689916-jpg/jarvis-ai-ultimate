@@ -52,6 +52,32 @@ object VoiceFeatureActions {
             }
         }
 
+        // Open common Google services by voice; direct URLs below handle any other Google link.
+        val googleServices = listOf(
+            listOf("google maps", "maps kholo", "गूगल मैप", "गूगल मैप्स") to "https://maps.google.com/",
+            listOf("google drive", "drive kholo", "गूगल ड्राइव") to "https://drive.google.com/",
+            listOf("gmail", "जीमेल", "gmail kholo") to "https://mail.google.com/",
+            listOf("google photos", "photos kholo", "गूगल फोटो") to "https://photos.google.com/",
+            listOf("google docs", "docs kholo", "गूगल डॉक्स") to "https://docs.google.com/",
+            listOf("google sheets", "sheets kholo", "गूगल शीट्स") to "https://sheets.google.com/",
+            listOf("google translate", "translate kholo", "गूगल ट्रांसलेट") to "https://translate.google.com/",
+            listOf("google calendar", "calendar kholo", "गूगल कैलेंडर") to "https://calendar.google.com/",
+            listOf("google meet", "meet kholo", "गूगल मीट") to "https://meet.google.com/",
+            listOf("google play store", "play store kholo", "प्ले स्टोर खोलो") to "https://play.google.com/store"
+        )
+        val googleService = googleServices.firstOrNull { (phrases, _) ->
+            phrases.any { phrase -> lower == phrase || lower == "open $phrase" || lower == "खोलो $phrase" }
+        }
+        if (googleService != null) {
+            val uri = Uri.parse(googleService.second)
+            return try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Google service opened: ${uri.host}"
+            } catch (_: Exception) {
+                "यह Google service खोलने के लिए browser या संबंधित app उपलब्ध नहीं है।"
+            }
+        }
+
         // Open a user-provided web URL safely in the installed browser/app.
         val explicitLink = Regex(
             "(?i)^(?:open|visit|go to|open link|open url|link kholo|website kholo|लिंक खोलो|वेबसाइट खोलो)\\s*:?\\s*(https?://\\S+|www\\.\\S+|[a-z0-9.-]+\\.[a-z]{2,}(?:/\\S*)?)$"
