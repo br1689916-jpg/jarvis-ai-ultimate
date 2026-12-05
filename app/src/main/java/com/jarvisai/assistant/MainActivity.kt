@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -206,7 +207,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         busy = true
         status = "JARVIS THINKING..."
         scope.launch {
-            val answerTask = kotlinx.coroutines.async(Dispatchers.IO) {
+            val answerTask = async(Dispatchers.IO) {
                 AiEngine.chat(provider, apiKey, model, endpoint, requestHistory, prompt)
             }
             val imageTask = requestedImage?.let { query ->
