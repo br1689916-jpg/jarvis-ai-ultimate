@@ -183,6 +183,36 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     fun sendMessage() {
         val prompt = message.trim()
         if (prompt.isBlank() || busy) return
+        val requestedImage = extractImageQuery(prompt)
+        if (requestedImage != null) {
+            message = ""
+            imageResults = emptyList()
+            imageSearchLabel = requestedImage
+            val userLine = ChatLine("YOU", prompt)
+            messages.add(userLine)
+            historyStore.save(userLine)
+            busy = true
+            status = "SEARCHING IMAGES..."
+            scope.launch {
+                val result = runCatching { withContext(Dispatchers.IO) { ImageSearch.search(requestedImage) } }
+                val found = result.getOrDefault(emptyList())
+                imageResults = found
+                val reply = if (result.isFailure) {
+                    "Image search failed. Please check your internet connection and try again."
+                } else if (found.isEmpty()) {
+                    "I couldn't find suitable images for $requestedImage. Try a shorter or different search phrase."
+                } else {
+                    "I found ${found.size} images for $requestedImage. Open an image to view its source and license."
+                }
+                val assistantLine = ChatLine("JARVIS", reply)
+                messages.add(assistantLine)
+                historyStore.save(assistantLine)
+                speak(reply)
+                status = if (result.isFailure) "IMAGE SEARCH FAILED" else "SYSTEM ONLINE • READY"
+                busy = false
+            }
+            return
+        }
         val action = try { VoiceFeatureActions.handle(context, prompt) } catch (e: Exception) {
             recordDiagnostic(context, "Voice action failed")
             "Could not complete that action. Check the required app or permission."
