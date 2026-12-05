@@ -293,6 +293,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                         "AI Tools" -> AiToolsScreen(onPrompt = { message = it; activeTab = "Home" })
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
+                            imageResults = imageResults, imageSearchLabel = imageSearchLabel,
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
                             onCalendar = {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)) }
@@ -353,6 +354,7 @@ private fun CoreLogo() {
 @Composable
 private fun HomeScreen(
     provider: String, status: String, busy: Boolean, messages: List<ChatLine>,
+    imageResults: List<ImageSearchResult>, imageSearchLabel: String,
     onYouTube: () -> Unit, onCalendar: () -> Unit
 ) {
     Column(
@@ -373,6 +375,10 @@ private fun HomeScreen(
         }
 
         CorePanel(busy = busy)
+
+        if (imageResults.isNotEmpty()) {
+            ImageGallery(query = imageSearchLabel, results = imageResults)
+        }
 
         SectionCard(title = "SYSTEM STATUS", icon = Icons.Default.MonitorHeart) {
             StatusRow(Icons.Default.Settings, "Core System", "Optimal")
