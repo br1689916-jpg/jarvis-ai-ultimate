@@ -183,36 +183,9 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     fun sendMessage() {
         val prompt = message.trim()
         if (prompt.isBlank() || busy) return
-        val requestedImage = extractImageQuery(prompt)
-        if (requestedImage != null) {
-            message = ""
-            imageResults = emptyList()
-            imageSearchLabel = requestedImage
-            val userLine = ChatLine("YOU", prompt)
-            messages.add(userLine)
-            historyStore.save(userLine)
-            busy = true
-            status = "SEARCHING IMAGES..."
-            scope.launch {
-                val result = runCatching { withContext(Dispatchers.IO) { ImageSearch.search(requestedImage) } }
-                val found = result.getOrDefault(emptyList())
-                imageResults = found
-                val reply = if (result.isFailure) {
-                    "Image search failed. Please check your internet connection and try again."
-                } else if (found.isEmpty()) {
-                    "I couldn't find suitable images for $requestedImage. Try a shorter or different search phrase."
-                } else {
-                    "I found ${found.size} images for $requestedImage. Open an image to view its source and license."
-                }
-                val assistantLine = ChatLine("JARVIS", reply)
-                messages.add(assistantLine)
-                historyStore.save(assistantLine)
-                speak(reply)
-                status = if (result.isFailure) "IMAGE SEARCH FAILED" else "SYSTEM ONLINE • READY"
-                busy = false
-            }
-            return
-        }
+        val requestedImage = extractImageQuery(prompt) ?: autoImageQuery(prompt)
+        imageResults = emptyList()
+        imageSearchLabel = requestedImage.orEmpty()
         val action = try { VoiceFeatureActions.handle(context, prompt) } catch (e: Exception) {
             recordDiagnostic(context, "Voice action failed")
             "Could not complete that action. Check the required app or permission."
@@ -233,15 +206,28 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         busy = true
         status = "JARVIS THINKING..."
         scope.launch {
-            val answer = withContext(Dispatchers.IO) {
+            val answerTask = kotlinx.coroutines.async(Dispatchers.IO) {
                 AiEngine.chat(provider, apiKey, model, endpoint, requestHistory, prompt)
             }
+            val imageTask = requestedImage?.let { query ->
+                kotlinx.coroutines.async(Dispatchers.IO) {
+                    runCatching { ImageSearch.search(query, limit = 8) }
+                }
+            }
+            val answer = answerTask.await()
+            val imageResult = imageTask?.await()
+            imageResults = imageResult?.getOrDefault(emptyList()).orEmpty()
             if (answer.startsWith("ERROR:")) recordDiagnostic(context, answer)
             val assistantLine = ChatLine("JARVIS", answer)
             messages.add(assistantLine)
             historyStore.save(assistantLine)
             if (!answer.startsWith("ERROR:")) speak(answer)
-            status = if (answer.startsWith("ERROR:")) "CHECK API SETTINGS" else "SYSTEM ONLINE • READY"
+            status = when {
+                answer.startsWith("ERROR:") -> "CHECK API SETTINGS"
+                imageResult?.isFailure == true -> "ANSWER READY • IMAGE SEARCH UNAVAILABLE"
+                requestedImage != null && imageResults.isNotEmpty() -> "ANSWER + IMAGES READY"
+                else -> "SYSTEM ONLINE • READY"
+            }
             busy = false
         }
     }
@@ -374,6 +360,34 @@ private fun extractImageQuery(prompt: String): String? {
         .joinToString(" ")
         .take(120)
     return query.takeIf { it.isNotBlank() }
+}
+
+private fun autoImageQuery(prompt: String): String? {
+    val normalized = prompt.lowercase(Locale.ROOT)
+    val nonVisual = listOf(
+        "how to", "how do i", "how can i", "why does", "why is", "explain the process",
+        "kaise karu", "kaise kare", "kaise karen", "kyun", "क्यों", "कैसे करें", "कैसे करूं",
+        "calculate", "solve", "translate", "write code", "debug", "meaning of", "definition of",
+        "hello", "hi jarvis", "good morning", "good night", "thank you"
+    )
+    if (nonVisual.any { normalized.contains(it) }) return null
+    val visualTopics = listOf(
+        "bike", "motorcycle", "scooter", "car", "vehicle", "truck", "bus", "aircraft", "plane",
+        "phone", "mobile", "laptop", "computer", "camera", "watch", "shoes", "dress",
+        "person", "people", "actor", "actress", "singer", "celebrity", "president", "scientist",
+        "animal", "bird", "dog", "cat", "snake", "flower", "tree", "plant", "fruit",
+        "building", "monument", "temple", "place", "city", "country", "mountain", "river",
+        "logo", "flag", "weapon", "virus", "bacteria", "planet", "spacecraft", "game character",
+        "aprilia", "rs 457", "gp replica", "ducati", "yamaha", "kawasaki", "suzuki", "ktm",
+        "royal enfield", "bmw", "mercedes", "tesla", "iphone", "samsung", "pixel"
+    )
+    if (visualTopics.none { normalized.contains(it) }) return null
+    return prompt.trim()
+        .replace(Regex("(?i)^(what is|who is|tell me about|show me|explain|kya hai|kaun hai|batao|बताओ|क्या है|कौन है)\\s+"), "")
+        .replace(Regex("[?!.،,]"), " ")
+        .trim()
+        .take(120)
+        .takeIf { it.isNotBlank() }
 }
 
 @Composable
