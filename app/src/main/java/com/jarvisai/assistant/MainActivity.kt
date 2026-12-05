@@ -166,6 +166,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     }
     var imageResults by remember { mutableStateOf<List<ImageSearchResult>>(emptyList()) }
     var imageSearchLabel by remember { mutableStateOf("") }
+    var generatedImageBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var imageFeedback by remember { mutableStateOf("") }
 
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
@@ -184,8 +186,11 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     fun sendMessage() {
         val prompt = message.trim()
         if (prompt.isBlank() || busy) return
-        val requestedImage = extractImageQuery(prompt) ?: autoImageQuery(prompt)
+        val generateImage = isImageGenerationRequest(prompt)
+        val requestedImage = if (generateImage) null else extractImageQuery(prompt) ?: autoImageQuery(prompt)
         imageResults = emptyList()
+        generatedImageBytes = null
+        imageFeedback = if (generateImage) "GENERATING IMAGE..." else if (requestedImage != null) "SEARCHING FOR PICTURES..." else ""
         imageSearchLabel = requestedImage.orEmpty()
         val action = try { VoiceFeatureActions.handle(context, prompt) } catch (e: Exception) {
             recordDiagnostic(context, "Voice action failed")
@@ -200,24 +205,40 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             return
         }
         message = ""
+        activeTab = "Home"
         val userLine = ChatLine("YOU", prompt)
         messages.add(userLine)
         historyStore.save(userLine)
         val requestHistory = messages.dropLast(1).takeLast(12).toList()
         busy = true
-        status = "JARVIS THINKING..."
+        status = if (generateImage) "GENERATING YOUR IMAGE..." else "JARVIS THINKING..."
         scope.launch {
             val answerTask = async(Dispatchers.IO) {
                 AiEngine.chat(provider, apiKey, model, endpoint, requestHistory, prompt)
             }
             val imageTask = requestedImage?.let { query ->
-                async(Dispatchers.IO) {
-                    runCatching { ImageSearch.search(query, limit = 8) }
-                }
+                async(Dispatchers.IO) { runCatching { ImageSearch.search(query, limit = 8) } }
             }
+            val generatedTask = if (generateImage) {
+                async(Dispatchers.IO) { runCatching {
+                    if (provider != "Gemini") throw IllegalStateException("AI image creation currently needs Gemini selected in Settings.")
+                    GeminiImageGenerator.generate(apiKey, prompt)
+                } }
+            } else null
+
             val answer = answerTask.await()
             val imageResult = imageTask?.await()
+            val generatedResult = generatedTask?.await()
             imageResults = imageResult?.getOrDefault(emptyList()).orEmpty()
+            generatedImageBytes = generatedResult?.getOrNull()
+            imageFeedback = when {
+                generatedResult?.isFailure == true -> "IMAGE GENERATION FAILED: ${generatedResult.exceptionOrNull()?.message ?: "Please check Gemini settings."}"
+                generatedImageBytes != null -> "YOUR AI-GENERATED IMAGE IS READY"
+                imageResult?.isFailure == true -> "PICTURE SEARCH FAILED. CHECK INTERNET CONNECTION."
+                requestedImage != null && imageResults.isEmpty() -> "NO PICTURES FOUND. TRY A DIFFERENT SEARCH WORD."
+                requestedImage != null -> "PICTURES FOUND"
+                else -> ""
+            }
             if (answer.startsWith("ERROR:")) recordDiagnostic(context, answer)
             val assistantLine = ChatLine("JARVIS", answer)
             messages.add(assistantLine)
@@ -225,6 +246,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             if (!answer.startsWith("ERROR:")) speak(answer)
             status = when {
                 answer.startsWith("ERROR:") -> "CHECK API SETTINGS"
+                generatedResult?.isFailure == true -> "ANSWER READY • IMAGE GENERATION FAILED"
+                generatedImageBytes != null -> "ANSWER + GENERATED IMAGE READY"
                 imageResult?.isFailure == true -> "ANSWER READY • IMAGE SEARCH UNAVAILABLE"
                 requestedImage != null && imageResults.isNotEmpty() -> "ANSWER + IMAGES READY"
                 else -> "SYSTEM ONLINE • READY"
@@ -294,6 +317,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
                             imageResults = imageResults, imageSearchLabel = imageSearchLabel,
+                            generatedImageBytes = generatedImageBytes, imageFeedback = imageFeedback,
                             onLens = { context.startActivity(Intent(context, CameraOcrActivity::class.java)) },
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
                             onCalendar = {
@@ -318,6 +342,32 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     }
 }
 
+
+@Composable
+private fun GeneratedImageCard(imageBytes: ByteArray) {
+    SectionCard(title = "YOUR AI-GENERATED IMAGE", icon = Icons.Default.AutoAwesome) {
+        AsyncImage(
+            model = imageBytes,
+            contentDescription = "AI-generated image",
+            modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 420.dp).clip(RoundedCornerShape(14.dp)),
+            contentScale = ContentScale.Fit
+        )
+        Text("Created with Gemini AI", color = Muted, fontSize = 10.sp)
+    }
+}
+
+private fun isImageGenerationRequest(prompt: String): Boolean {
+    val p = prompt.lowercase(Locale.ROOT)
+    val asksToCreate = listOf(
+        "generate", "create", "make an image", "make a picture", "draw", "design an image",
+        "bana do", "banao", "tasveer banao", "image banao", "photo banao", "चित्र बनाओ",
+        "तस्वीर बनाओ", "इमेज बनाओ", "फोटो बनाओ", "बना दो", "बनाकर दो"
+    ).any { p.contains(it) }
+    val mentionsImage = listOf(
+        "image", "picture", "photo", "art", "drawing", "tasveer", "तस्वीर", "फोटो", "चित्र", "इमेज"
+    ).any { p.contains(it) }
+    return asksToCreate && (mentionsImage || p.contains("draw"))
+}
 
 @Composable
 private fun ImageGallery(query: String, results: List<ImageSearchResult>) {
@@ -394,7 +444,8 @@ private fun autoImageQuery(prompt: String): String? {
         "building", "monument", "temple", "place", "city", "country", "mountain", "river",
         "logo", "flag", "weapon", "virus", "bacteria", "planet", "spacecraft", "game character",
         "aprilia", "rs 457", "gp replica", "ducati", "yamaha", "kawasaki", "suzuki", "ktm",
-        "royal enfield", "bmw", "mercedes", "tesla", "iphone", "samsung", "pixel"
+        "royal enfield", "bmw", "mercedes", "tesla", "iphone", "samsung", "pixel", "rs457",
+        "बाइक", "मोटरसाइकिल", "स्कूटर", "कार", "गाड़ी", "जानवर", "फूल", "पेड़", "मंदिर", "पहाड़", "नदी"
     )
     val hasNamedEntity = Regex("\\b[A-Z][a-z]{2,}(?:\\s+[A-Z][A-Za-z0-9-]{1,}){1,3}\\b").containsMatchIn(prompt)
     if (visualTopics.none { normalized.contains(it) } && !hasNamedEntity) return null
@@ -444,6 +495,7 @@ private fun CoreLogo() {
 private fun HomeScreen(
     provider: String, status: String, busy: Boolean, messages: List<ChatLine>,
     imageResults: List<ImageSearchResult>, imageSearchLabel: String,
+    generatedImageBytes: ByteArray?, imageFeedback: String,
     onLens: () -> Unit, onYouTube: () -> Unit, onCalendar: () -> Unit
 ) {
     Column(
@@ -465,8 +517,14 @@ private fun HomeScreen(
 
         CorePanel(busy = busy)
 
-        if (imageResults.isNotEmpty()) {
-            ImageGallery(query = imageSearchLabel, results = imageResults)
+        if (generatedImageBytes != null) {
+            GeneratedImageCard(imageBytes = generatedImageBytes)
+        } else if (imageFeedback.isNotBlank() && imageSearchLabel.isBlank()) {
+            SectionCard(title = "AI IMAGE CREATION", icon = Icons.Default.AutoAwesome) { Text(imageFeedback, color = if (imageFeedback.contains("FAILED")) Color(0xFFFF8995) else Cyan, fontSize = 12.sp) }
+        }
+        if (imageSearchLabel.isNotBlank()) {
+            if (imageResults.isNotEmpty()) ImageGallery(query = imageSearchLabel, results = imageResults)
+            else SectionCard(title = "IMAGE SEARCH", icon = Icons.Default.Image) { Text(imageFeedback.ifBlank { "Searching..." }, color = if (imageFeedback.contains("FAILED") || imageFeedback.contains("NO PICTURES")) Color(0xFFFF8995) else Cyan, fontSize = 12.sp) }
         }
 
         SectionCard(title = "SYSTEM STATUS", icon = Icons.Default.MonitorHeart) {
