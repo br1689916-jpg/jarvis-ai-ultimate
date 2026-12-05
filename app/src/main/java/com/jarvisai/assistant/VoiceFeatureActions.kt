@@ -43,6 +43,51 @@ object VoiceFeatureActions {
             }
         }
 
+        // Open a user-provided web URL safely in the installed browser/app.
+        val explicitLink = Regex(
+            "(?i)^(?:open|visit|go to|open link|open url|link kholo|website kholo|लिंक खोलो|वेबसाइट खोलो)\\s*:?\\s*(https?://\\S+|www\\.\\S+|[a-z0-9.-]+\\.[a-z]{2,}(?:/\\S*)?)$"
+        ).find(q)?.groupValues?.getOrNull(1)
+        val directLink = explicitLink ?: q.takeIf {
+            Regex("(?i)^(https?://|www\\.)\\S+$").matches(it) ||
+                Regex("(?i)^[a-z0-9.-]+\\.[a-z]{2,}(?:/\\S*)?$").matches(it)
+        }
+        if (directLink != null) {
+            val normalized = when {
+                directLink.startsWith("https://", true) || directLink.startsWith("http://", true) -> directLink
+                else -> "https://$directLink"
+            }
+            val uri = runCatching { Uri.parse(normalized) }.getOrNull()
+            if (uri == null || uri.host.isNullOrBlank() ||
+                (uri.scheme != "https" && uri.scheme != "http")) {
+                return "यह लिंक सही नहीं है। कृपया पूरा URL दोबारा भेजें।"
+            }
+            return try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "लिंक खोल दिया: ${uri.host}"
+            } catch (_: Exception) {
+                "इस लिंक को खोलने के लिए फोन में browser उपलब्ध नहीं है।"
+            }
+        }
+
+        val googlePrefixes = listOf(
+            "google par ", "google pe ", "search google for ", "search on google ",
+            "गूगल पर ", "गूगल में ", "google me "
+        )
+        val googlePrefix = googlePrefixes.firstOrNull { lower.startsWith(it) }
+        if (googlePrefix != null) {
+            val query = q.substring(googlePrefix.length).trim()
+            if (query.isNotBlank()) {
+                val encoded = URLEncoder.encode(query, "UTF-8")
+                val searchUri = Uri.parse("https://www.google.com/search?q=$encoded")
+                return try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, searchUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "Google पर खोज खोली: $query"
+                } catch (_: Exception) {
+                    "Google search खोलने के लिए browser उपलब्ध नहीं है।"
+                }
+            }
+        }
+
         val reminder = parseReminder(q) ?: return null
         val (minutes, task) = reminder
         if (minutes !in 1L..10080L || task.isBlank()) {
