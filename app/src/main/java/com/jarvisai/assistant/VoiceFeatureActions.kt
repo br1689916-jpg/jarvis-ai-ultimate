@@ -18,6 +18,15 @@ object VoiceFeatureActions {
     fun handle(context: Context, raw: String): String? {
         val q = raw.trim()
         val lower = q.lowercase(Locale.ROOT)
+        val affection = lower.replace(Regex("[.!?,।❤️💕]+"), "").trim()
+        if (affection in setOf(
+                "i love you", "love you", "i love u", "luv u",
+                "आई लव यू", "मैं तुमसे प्यार करता हूं", "मैं तुमसे प्यार करती हूं",
+                "मुझे तुमसे प्यार है", "तुमसे प्यार है"
+            )) {
+            return "I love you too! ❤️ Main hamesha tumhara supportive JARVIS dost hoon."
+        }
+
         val cameraPhrases = listOf(
             "open camera", "take a photo", "read text with camera", "scan text", "open lens", "lens kholo", "लेंस खोलो", "लेंस", "स्कैनर खोलो",
             "कैमरा खोलो", "फोटो खींचो", "कैमरा से टेक्स्ट पढ़ो", "लिखा हुआ पढ़ो"
