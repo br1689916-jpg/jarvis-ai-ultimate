@@ -269,7 +269,19 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)) }
                                 catch (_: Exception) { status = "CALENDAR APP NOT AVAILABLE" }
                             },
-                            onSettings = { activeTab = "Settings" }
+                            onSettings = { activeTab = "Settings" },
+                            onConnectApps = { activeTab = "Connect Apps" }
+                        )
+                        "Connect Apps" -> ConnectAppsScreen(
+                            onOpenApp = { packageName ->
+                                val launch = context.packageManager.getLaunchIntentForPackage(packageName)
+                                if (launch != null) {
+                                    try { context.startActivity(launch); status = "OPENED APP" }
+                                    catch (_: Exception) { status = "COULD NOT OPEN APP" }
+                                } else {
+                                    status = "APP NOT INSTALLED"
+                                }
+                            }
                         )
                         "Analytics" -> AdvancedDashboardScreen(
                             history = historyStore,
@@ -588,7 +600,7 @@ private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector
 }
 
 @Composable
-private fun ServicesScreen(onYouTube: () -> Unit, onCalendar: () -> Unit, onSettings: () -> Unit) {
+private fun ServicesScreen(onYouTube: () -> Unit, onCalendar: () -> Unit, onSettings: () -> Unit, onConnectApps: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("SERVICES", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("Quick access to useful actions on your phone.", color = Muted, fontSize = 12.sp)
@@ -596,6 +608,7 @@ private fun ServicesScreen(onYouTube: () -> Unit, onCalendar: () -> Unit, onSett
             QuickAction("Open YouTube", Icons.Default.PlayCircle, onYouTube, Modifier.fillMaxWidth())
             QuickAction("Open Calendar", Icons.Default.CalendarMonth, onCalendar, Modifier.fillMaxWidth())
             QuickAction("AI Settings", Icons.Default.Settings, onSettings, Modifier.fillMaxWidth())
+            QuickAction("Connect Apps", Icons.Default.Link, onConnectApps, Modifier.fillMaxWidth())
         }
     }
 }
@@ -724,6 +737,7 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
     val items = listOf(
         Triple("Home", Icons.Default.Home, "Home"),
         Triple("Services", Icons.Default.Apps, "Services"),
+        Triple("Connect Apps", Icons.Default.Link, "Connect Apps"),
         Triple("Analytics", Icons.Default.ShowChart, "Analytics"),
         Triple("AI Tools", Icons.Default.Psychology, "AI Tools"),
         Triple("Settings", Icons.Default.Settings, "Settings")
