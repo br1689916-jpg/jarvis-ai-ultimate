@@ -256,6 +256,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             speechRate = store.get("speech_rate", "0.92").toFloatOrNull() ?: 0.92f,
                             onSpeechRate = { store.put("speech_rate", it.toString()) }
                         )
+                        "Creator Hub" -> CreatorHubScreen()
                         "AI Tools" -> AiToolsScreen(onPrompt = { message = it; activeTab = "Home" })
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
@@ -268,7 +269,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                     }
                 }
 
-                if (activeTab != "Settings") {
+                if (activeTab !in setOf("Settings", "Creator Hub")) {
                     ChatComposer(message, { message = it }, { startListening() }, { sendMessage() }, busy)
                 }
                 BottomNavigation(activeTab = activeTab, onSelect = { activeTab = it })
@@ -611,6 +612,7 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
         Triple("Services", Icons.Default.Apps, "Services"),
         Triple("Analytics", Icons.Default.ShowChart, "Analytics"),
         Triple("AI Tools", Icons.Default.Psychology, "AI Tools"),
+        Triple("Creator Hub", Icons.Default.VideoLibrary, "Creator Hub"),
         Triple("Settings", Icons.Default.Settings, "Settings")
     )
     Row(
