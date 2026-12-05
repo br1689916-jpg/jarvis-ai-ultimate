@@ -317,6 +317,65 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     }
 }
 
+
+@Composable
+private fun ImageGallery(query: String, results: List<ImageSearchResult>) {
+    val context = LocalContext.current
+    SectionCard(title = "IMAGE RESULTS • $query", icon = Icons.Default.Image) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(results) { item ->
+                Column(
+                    Modifier.width(190.dp)
+                        .background(Navy, RoundedCornerShape(12.dp))
+                        .border(1.dp, Line, RoundedCornerShape(12.dp))
+                        .clickable {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.pageUrl)))
+                            }
+                        }
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AsyncImage(
+                        model = item.imageUrl,
+                        contentDescription = item.title,
+                        modifier = Modifier.fillMaxWidth().height(125.dp).clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                    Text(item.title, color = WhiteBlue, fontSize = 11.sp, maxLines = 2)
+                    Text(
+                        if (item.license.isBlank()) "Wikimedia Commons • Open source page for details"
+                        else "License: \${item.license} • Wikimedia Commons",
+                        color = Muted, fontSize = 9.sp, maxLines = 2
+                    )
+                    Text("VIEW SOURCE", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Text("Images are provided by Wikimedia Commons. Tap a result to check its source and reuse license.", color = Muted, fontSize = 10.sp)
+    }
+}
+
+private fun extractImageQuery(prompt: String): String? {
+    val hasImageIntent = Regex("(?i)(image|images|photo|photos|picture|pictures|pic|tasveer|tasveerein|तस्वीर|तस्वीरें|फोटो|चित्र)")
+        .containsMatchIn(prompt)
+    if (!hasImageIntent) return null
+    val ignored = setOf(
+        "show", "me", "give", "send", "find", "search", "display", "image", "images",
+        "photo", "photos", "picture", "pictures", "pic", "of", "the", "a", "an",
+        "please", "dikhao", "dikha", "do", "bhejo", "batao", "mujhe", "ki", "ka",
+        "ke", "k", "tasveer", "tasveerein", "फोटो", "तस्वीर", "तस्वीरें", "चित्र",
+        "दिखाओ", "दिखा", "दो", "भेजो", "मुझे", "की", "का", "के"
+    )
+    val query = prompt.trim()
+        .replace(Regex("[?!.،,]"), " ")
+        .split(Regex("\\s+"))
+        .filter { it.isNotBlank() && it.lowercase(Locale.ROOT) !in ignored }
+        .joinToString(" ")
+        .take(120)
+    return query.takeIf { it.isNotBlank() }
+}
+
 @Composable
 private fun HeaderBar(onSettings: () -> Unit) {
     Row(
