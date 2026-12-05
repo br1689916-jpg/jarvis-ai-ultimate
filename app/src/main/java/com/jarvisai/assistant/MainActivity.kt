@@ -382,7 +382,8 @@ private fun autoImageQuery(prompt: String): String? {
         "aprilia", "rs 457", "gp replica", "ducati", "yamaha", "kawasaki", "suzuki", "ktm",
         "royal enfield", "bmw", "mercedes", "tesla", "iphone", "samsung", "pixel"
     )
-    if (visualTopics.none { normalized.contains(it) }) return null
+    val hasNamedEntity = Regex("\\b[A-Z][a-z]{2,}(?:\\s+[A-Z][A-Za-z0-9-]{1,}){1,3}\\b").containsMatchIn(prompt)
+    if (visualTopics.none { normalized.contains(it) } && !hasNamedEntity) return null
     return prompt.trim()
         .replace(Regex("(?i)^(what is|who is|tell me about|show me|explain|kya hai|kaun hai|batao|बताओ|क्या है|कौन है)\\s+"), "")
         .replace(Regex("[?!.،,]"), " ")
