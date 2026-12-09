@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
                     tts.setPitch(store.get("speech_pitch", "0.82").toFloatOrNull()?.coerceIn(0.65f, 1.25f) ?: 0.82f)
                     tts.setSpeechRate(store.get("speech_rate", "0.92").toFloatOrNull()?.coerceIn(0.5f, 1.5f) ?: 0.92f)
                     tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
-                })
+                }, stopSpeaking = { tts.stop() })
             }
         }
     }
@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
+private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeaking: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var provider by remember { mutableStateOf(store.get("provider", "Gemini")) }
@@ -119,6 +119,16 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     if (store.get("model", model) != model) store.put("model", model)
     var endpoint by remember { mutableStateOf(store.get("endpoint", "")) }
     var message by remember { mutableStateOf("") }
+    var activeSpeechText by remember { mutableStateOf<String?>(null) }
+    fun toggleSpeech(text: String) {
+        if (activeSpeechText == text) {
+            stopSpeaking()
+            activeSpeechText = null
+        } else {
+            speak(text)
+            activeSpeechText = text
+        }
+    }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf(if (store.isAvailable) "SYSTEM ONLINE • READY" else "SECURE STORAGE UNAVAILABLE • API KEY NOT SAVED") }
     var wakeWordEnabled by remember { mutableStateOf(false) }
@@ -174,7 +184,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     val ocrLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val recognized = result.data?.getStringExtra(CameraOcrActivity.EXTRA_RECOGNIZED_TEXT)
         if (!recognized.isNullOrBlank()) {
-            message = "Please answer every question below using only the supplied textbook text. Keep the original numbering and give clear, exam-ready answers. If the text does not contain an answer, say so.\n\n$recognized"
+            message = "This is OCR text extracted from a photographed textbook page. OCR may have mixed columns, broken words, repeated fragments, punctuation errors or stray page numbers. First identify the actual readable questions and arrange them in their original order. Ignore obvious OCR noise; do not copy random fragments into the answers. Answer every readable question with clear, grammatically correct, exam-ready wording and preserve the exact numbering and subparts. Use the supplied passage as the primary source. If the required passage or a key line is missing or unreadable, do not guess: clearly identify which question needs a clearer photo or the missing passage.\n\n$recognized"
             status = "TEXT READY • TAP SEND TO ASK JARVIS"
         }
     }
@@ -214,7 +224,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             val assistantAction = ChatLine("JARVIS", action)
             messages.add(userAction); messages.add(assistantAction)
             historyStore.save(userAction); historyStore.save(assistantAction)
-            message = ""; status = action; speak(action)
+            message = ""; status = action; speak(action); activeSpeechText = action
             return
         }
         message = ""
@@ -274,7 +284,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             val assistantLine = ChatLine("JARVIS", answer)
             messages.add(assistantLine)
             historyStore.save(assistantLine)
-            if (!answer.startsWith("ERROR:")) speak(answer)
+            if (!answer.startsWith("ERROR:")) { speak(answer); activeSpeechText = answer }
             status = when {
                 answer.startsWith("ERROR:") -> "CHECK API SETTINGS"
                 generatedResult?.isFailure == true -> "ANSWER READY • IMAGE GENERATION FAILED"
@@ -350,6 +360,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             imageResults = imageResults, imageSearchLabel = imageSearchLabel,
                             webResults = webResults, webSearchFeedback = webSearchFeedback,
                             generatedImageBytes = generatedImageBytes, imageFeedback = imageFeedback,
+                            onSpeak = { toggleSpeech(it) }, speakingText = activeSpeechText,
                             onLens = { ocrLauncher.launch(Intent(context, CameraOcrActivity::class.java)) },
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
                             onCalendar = {
@@ -388,6 +399,17 @@ private fun GeneratedImageCard(imageBytes: ByteArray) {
     }
 }
 
+private fun openExternalLink(context: android.content.Context, rawUrl: String) {
+    val parsed = runCatching { Uri.parse(rawUrl.trim()) }.getOrNull() ?: return
+    if (parsed.scheme !in setOf("https", "http") || parsed.host.isNullOrBlank()) return
+    val intent = Intent(Intent.ACTION_VIEW, parsed)
+    try {
+        context.startActivity(Intent.createChooser(intent, "Open link with"))
+    } catch (_: Exception) {
+        try { context.startActivity(intent) } catch (_: Exception) { }
+    }
+}
+
 private fun isImageGenerationRequest(prompt: String): Boolean {
     val p = prompt.lowercase(Locale.ROOT)
     val asksToCreate = listOf(
@@ -411,7 +433,7 @@ private fun WebResultsCard(results: List<WebSearchResult>, feedback: String) {
             results.forEachIndexed { index, item ->
                 Column(
                     Modifier.fillMaxWidth().clickable {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
+                        openExternalLink(context, item.url)
                     }.padding(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -437,7 +459,7 @@ private fun ImageGallery(query: String, results: List<ImageSearchResult>) {
                         .border(1.dp, Line, RoundedCornerShape(12.dp))
                         .clickable {
                             runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.pageUrl)))
+                                openExternalLink(context, item.pageUrl)
                             }
                         }
                         .padding(8.dp),
@@ -577,6 +599,7 @@ private fun HomeScreen(
     imageResults: List<ImageSearchResult>, imageSearchLabel: String,
     webResults: List<WebSearchResult>, webSearchFeedback: String,
     generatedImageBytes: ByteArray?, imageFeedback: String,
+    onSpeak: (String) -> Unit, speakingText: String?,
     onLens: () -> Unit, onYouTube: () -> Unit, onCalendar: () -> Unit
 ) {
     Column(
@@ -605,7 +628,17 @@ private fun HomeScreen(
         }
         if (imageSearchLabel.isNotBlank()) {
             if (imageResults.isNotEmpty()) ImageGallery(query = imageSearchLabel, results = imageResults)
-            else SectionCard(title = "IMAGE SEARCH", icon = Icons.Default.Image) { Text(imageFeedback.ifBlank { "Searching..." }, color = if (imageFeedback.contains("FAILED") || imageFeedback.contains("NO PICTURES")) Color(0xFFFF8995) else Cyan, fontSize = 12.sp) }
+            else SectionCard(title = "IMAGE SEARCH", icon = Icons.Default.Image) {
+                Text(imageFeedback.ifBlank { "Searching..." }, color = if (imageFeedback.contains("FAILED") || imageFeedback.contains("NO PICTURES")) Color(0xFFFF8995) else Cyan, fontSize = 12.sp)
+                OutlinedButton(
+                    onClick = { openExternalLink(context, "https://www.google.com/search?tbm=isch&q=${Uri.encode(imageSearchLabel)}") },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.ImageSearch, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("OPEN MORE IMAGES")
+                }
+            }
         }
         if (webSearchFeedback.isNotBlank() || webResults.isNotEmpty()) {
             WebResultsCard(results = webResults, feedback = webSearchFeedback)
@@ -646,7 +679,18 @@ private fun HomeScreen(
             messages.takeLast(3).forEach { line ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text(line.who, color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text(line.text, color = WhiteBlue, fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.Top) {
+                        Text(line.text, color = WhiteBlue, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        if (line.who == "JARVIS") {
+                            IconButton(onClick = { onSpeak(line.text) }, modifier = Modifier.size(34.dp)) {
+                                Icon(
+                                    if (speakingText == line.text) Icons.Default.Stop else Icons.Default.VolumeUp,
+                                    contentDescription = if (speakingText == line.text) "Stop speaking" else "Speak answer",
+                                    tint = Cyan
+                                )
+                            }
+                        }
+                    }
                 }
                 Divider(color = Line)
             }
