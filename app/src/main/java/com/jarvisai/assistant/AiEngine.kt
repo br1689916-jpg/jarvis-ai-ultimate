@@ -7,7 +7,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import android.util.Base64
 import java.util.concurrent.TimeUnit
+
+data class AiAttachment(val name: String, val mimeType: String, val bytes: ByteArray)
 
 object AiEngine {
     private val client = OkHttpClient.Builder()
@@ -60,12 +63,13 @@ GENERAL ASSISTANT MODE:
         } catch (e: Exception) { "CONNECTION FAILED: ${safeError(e)}" }
 
     fun chat(provider: String, key: String, model: String, endpoint: String,
-             history: List<ChatLine>, prompt: String): String =
-        try { request(provider, key, model, endpoint, history, prompt) }
+             history: List<ChatLine>, prompt: String, attachments: List<AiAttachment> = emptyList()): String =
+        try { request(provider, key, model, endpoint, history, prompt, attachments) }
         catch (e: Exception) { "ERROR: ${safeError(e)}" }
 
     private fun request(provider: String, key: String, model: String, endpoint: String,
-                        history: List<ChatLine>, prompt: String): String {
+                        history: List<ChatLine>, prompt: String,
+                        attachments: List<AiAttachment> = emptyList()): String {
         require(key.isNotBlank()) { "API key is empty" }
         require(prompt.length <= 20000) { "Message is too long. Please shorten it." }
         require(model.isNotBlank() && model.length <= 120 && !model.any { it.isWhitespace() || it == '?' || it == '#' }) { "Invalid model name" }
@@ -83,8 +87,13 @@ GENERAL ASSISTANT MODE:
                     contents.put(JSONObject().put("role", if (line.who == "YOU") "user" else "model")
                         .put("parts", JSONArray().put(JSONObject().put("text", line.text))))
                 }
-                contents.put(JSONObject().put("role", "user")
-                    .put("parts", JSONArray().put(JSONObject().put("text", prompt))))
+                val userParts = JSONArray().put(JSONObject().put("text", prompt))
+                attachments.filter { it.mimeType.startsWith("image/") }.take(4).forEach { item ->
+                    userParts.put(JSONObject().put("inline_data", JSONObject()
+                        .put("mime_type", item.mimeType)
+                        .put("data", Base64.encodeToString(item.bytes, Base64.NO_WRAP))))
+                }
+                contents.put(JSONObject().put("role", "user").put("parts", userParts))
                 body = JSONObject()
                     .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", jarvisStyle))))
                     .put("generationConfig", JSONObject().put("temperature", 0.2).put("maxOutputTokens", 4096))
@@ -98,7 +107,13 @@ GENERAL ASSISTANT MODE:
                     msgs.put(JSONObject().put("role", if (line.who == "YOU") "user" else "assistant")
                         .put("content", line.text))
                 }
-                msgs.put(JSONObject().put("role", "user").put("content", prompt))
+                val userContent = JSONArray().put(JSONObject().put("type", "text").put("text", prompt))
+                attachments.filter { it.mimeType in setOf("image/jpeg", "image/png", "image/gif", "image/webp") }.take(4).forEach { item ->
+                    userContent.put(JSONObject().put("type", "image").put("source", JSONObject()
+                        .put("type", "base64").put("media_type", item.mimeType)
+                        .put("data", Base64.encodeToString(item.bytes, Base64.NO_WRAP))))
+                }
+                msgs.put(JSONObject().put("role", "user").put("content", userContent))
                 body = JSONObject().put("model", model).put("max_tokens", 4096)
                     .put("temperature", 0.2).put("system", jarvisStyle).put("messages", msgs)
                 builder.header("x-api-key", key).header("anthropic-version", "2023-06-01")
@@ -119,7 +134,12 @@ GENERAL ASSISTANT MODE:
                     msgs.put(JSONObject().put("role", if (line.who == "YOU") "user" else "assistant")
                         .put("content", line.text))
                 }
-                msgs.put(JSONObject().put("role", "user").put("content", prompt))
+                val userContent = JSONArray().put(JSONObject().put("type", "text").put("text", prompt))
+                attachments.filter { it.mimeType.startsWith("image/") }.take(4).forEach { item ->
+                    userContent.put(JSONObject().put("type", "image_url").put("image_url", JSONObject()
+                        .put("url", "data:${item.mimeType};base64," + Base64.encodeToString(item.bytes, Base64.NO_WRAP))))
+                }
+                msgs.put(JSONObject().put("role", "user").put("content", if (attachments.any { it.mimeType.startsWith("image/") }) userContent else prompt))
                 val messagesWithStyle = JSONArray().put(JSONObject().put("role", "system").put("content", jarvisStyle))
                 for (i in 0 until msgs.length()) messagesWithStyle.put(msgs.getJSONObject(i))
                 body = JSONObject().put("model", model).put("messages", messagesWithStyle)
