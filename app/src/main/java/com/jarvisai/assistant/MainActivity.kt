@@ -102,6 +102,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     val context = LocalContext.current
     var provider by remember { mutableStateOf(store.get("provider", "Gemini")) }
     var apiKey by remember { mutableStateOf(store.get("apiKey", "")) }
+    var geminiKey by remember { mutableStateOf(store.get("gemini_api_key", if (store.get("provider", "Gemini") == "Gemini") store.get("apiKey", "") else "")) }
+    var braveKey by remember { mutableStateOf(store.get("brave_image_api_key", "")) }
     var model by remember {
         mutableStateOf(
             store.get("model", defaultModel(provider)).let {
@@ -200,7 +202,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         status = "JARVIS THINKING..."
         scope.launch {
             val answer = withContext(Dispatchers.IO) {
-                AiEngine.chat(provider, apiKey, model, endpoint, requestHistory, prompt)
+                AiEngine.chat(provider, if (provider == "Gemini") geminiKey else apiKey, model, endpoint, requestHistory, prompt)
             }
             if (answer.startsWith("ERROR:")) recordDiagnostic(context, answer)
             val assistantLine = ChatLine("JARVIS", answer)
@@ -224,6 +226,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                         "Settings" -> SettingsScreen(
                             provider, { provider = it; if (!store.put("provider", it)) status = "SECURE STORAGE ERROR"; model = defaultModel(it); if (!store.put("model", model)) status = "SECURE STORAGE ERROR" },
                             apiKey, { apiKey = it; status = if (store.put("apiKey", it)) "API KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
+                            geminiKey, { geminiKey = it; status = if (store.put("gemini_api_key", it)) "GEMINI KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
+                            braveKey, { braveKey = it; status = if (store.put("brave_image_api_key", it)) "BRAVE IMAGE KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
                             model, { model = it; if (!store.put("model", it)) status = "SECURE STORAGE ERROR" },
                             endpoint, { endpoint = it; if (!store.put("endpoint", it)) status = "SECURE STORAGE ERROR" },
                             testResult = testResult,
@@ -235,7 +239,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             onTest = {
                                 busy = true
                                 scope.launch {
-                                    val result = withContext(Dispatchers.IO) { AiEngine.test(provider, apiKey, model, endpoint) }
+                                    val result = withContext(Dispatchers.IO) { AiEngine.test(provider, if (provider == "Gemini") geminiKey else apiKey, model, endpoint) }
                                     testResult = result
                                     status = result
                                     busy = false
@@ -520,6 +524,8 @@ private fun AiToolsScreen(onPrompt: (String) -> Unit) {
 private fun SettingsScreen(
     provider: String, setProvider: (String) -> Unit,
     apiKey: String, setApiKey: (String) -> Unit,
+    geminiKey: String, setGeminiKey: (String) -> Unit,
+    braveKey: String, setBraveKey: (String) -> Unit,
     model: String, setModel: (String) -> Unit,
     endpoint: String, setEndpoint: (String) -> Unit,
     testResult: String, wakeWordEnabled: Boolean, onWakeWordToggle: () -> Unit,
@@ -528,7 +534,7 @@ private fun SettingsScreen(
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("AI CONFIGURATION", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        SettingsPanel(provider, setProvider, apiKey, setApiKey, model, setModel, endpoint, setEndpoint, testResult, onTest, busy)
+        SettingsPanel(provider, setProvider, apiKey, setApiKey, geminiKey, setGeminiKey, braveKey, setBraveKey, model, setModel, endpoint, setEndpoint, testResult, onTest, busy)
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("HEY JARVIS • HOME SCREEN MODE", color = Cyan, fontWeight = FontWeight.Bold)
             Text("Say Hey Jarvis from your Home Screen. A floating assistant panel will listen and speak the AI reply.", color = WhiteBlue, fontSize = 12.sp)
@@ -565,10 +571,17 @@ private fun SettingsPanel(
                 }
             }
         }
-        OutlinedTextField(value = apiKey, onValueChange = setApiKey, modifier = Modifier.fillMaxWidth(), label = { Text("API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        if (provider == "Gemini") {
+            OutlinedTextField(value = geminiKey, onValueChange = setGeminiKey, modifier = Modifier.fillMaxWidth(), label = { Text("Gemini API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            Text("Gemini key is stored separately and used when Gemini is selected.", color = Muted, fontSize = 10.sp)
+        } else {
+            OutlinedTextField(value = apiKey, onValueChange = setApiKey, modifier = Modifier.fillMaxWidth(), label = { Text("$provider API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        }
+        OutlinedTextField(value = braveKey, onValueChange = setBraveKey, modifier = Modifier.fillMaxWidth(), label = { Text("Brave Image Search API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        Text("Brave Image Search needs an active plan that includes Image Search.", color = Muted, fontSize = 10.sp)
         OutlinedTextField(value = model, onValueChange = setModel, modifier = Modifier.fillMaxWidth(), label = { Text("Model ID") }, singleLine = true)
         OutlinedTextField(value = endpoint, onValueChange = setEndpoint, modifier = Modifier.fillMaxWidth(), label = { Text("Custom API URL (optional)") }, singleLine = true)
-        Button(onClick = onTest, enabled = !busy && apiKey.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = onTest, enabled = !busy && (if (provider == "Gemini") geminiKey.isNotBlank() else apiKey.isNotBlank()), modifier = Modifier.fillMaxWidth()) {
             Text(if (busy) "Testing..." else "TEST API CONNECTION")
         }
         if (testResult.isNotBlank()) {
