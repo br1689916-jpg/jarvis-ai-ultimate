@@ -644,6 +644,7 @@ private fun HomeScreen(
     imageResults: List<ImageSearchResult>, imageSearchLabel: String,
     webResults: List<WebSearchResult>, webSearchFeedback: String,
     generatedImageBytes: ByteArray?, imageFeedback: String,
+    speechActive: Boolean,
     onSpeak: (String) -> Unit,
     onLens: () -> Unit, onYouTube: () -> Unit, onCalendar: () -> Unit
 ) {
@@ -741,7 +742,7 @@ private fun HomeScreen(
                         }
                         if (line.who == "JARVIS") {
                             IconButton(onClick = { onSpeak(line.text) }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Default.VolumeUp, contentDescription = "Speak answer or stop current speech", tint = Cyan)
+                                Icon(if (speechActive) Icons.Default.StopCircle else Icons.Default.VolumeUp, contentDescription = if (speechActive) "Stop speaking" else "Speak answer", tint = Cyan)
                             }
                         }
                     }
