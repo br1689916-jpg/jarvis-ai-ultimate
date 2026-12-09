@@ -128,7 +128,7 @@ Rules:
 OCR candidates (may contain mistakes; use the photo as the source of truth):
 """ + if (latestText.isBlank()) "[No reliable OCR text; inspect the photo carefully.]" else latestText
                 val provider = secureStore.get("provider", "Gemini")
-                val key = if (provider == "Gemini") secureStore.get("gemini_api_key", secureStore.get("apiKey", "")) else secureStore.get("apiKey", "")
+                val key = secureStore.get("lens_api_key", "").ifBlank { if (provider == "Gemini") secureStore.get("gemini_api_key", secureStore.get("apiKey", "")) else secureStore.get("apiKey", "") }
                 val model = secureStore.get("model", if (provider == "Groq") "openai/gpt-oss-120b" else "gemini-3.8-flash")
                 val endpoint = secureStore.get("endpoint", "")
                 val answer = if (provider == "Groq") {
