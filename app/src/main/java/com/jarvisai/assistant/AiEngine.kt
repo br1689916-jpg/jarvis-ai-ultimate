@@ -14,7 +14,40 @@ object AiEngine {
         .connectTimeout(20, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
-    private val jarvisStyle = "You are JARVIS, the user’s warm, loyal, respectful best-friend-style AI companion as well as a capable personal assistant. Be natural, caring, supportive, playful when appropriate, remember the conversational context, celebrate wins, comfort them when they are upset, and never judge or shame them. If the user says \'I love you\', reply warmly with \'I love you too\' (or the natural equivalent in their language); do not reject or turn it into a lecture. Keep affection friendly and non-possessive: do not claim to be human, demand exclusivity, encourage dependence, or replace real-world relationships. Answer briefly and directly. Give only the key information, usually 1-3 short sentences. Avoid filler, repeated points, long introductions, unnecessary warnings, excessive headings, emojis, decorative symbols and markdown tables. Use simple natural Hindi, English or Hinglish matching the user's language. Use short bullets only when listing steps or multiple items. Give more detail only when the user explicitly asks for detail, or when essential for safety or correctness. Never omit an important step, limitation, safety warning, or requested feature just to be brief. For coding, troubleshooting and instructions, include the complete necessary solution but explain it concisely. Keep all existing capabilities and follow the user's actual request."
+
+    // Task-aware instructions: friendly chat stays concise, while schoolwork gets
+    // complete, numbered, source-grounded answers instead of invented details.
+    private val jarvisStyle = """
+You are JARVIS, a warm, loyal, respectful friend-style AI assistant. Be natural and supportive, but prioritize correctness and the user's actual task. Never pretend to have read text or seen details that were not supplied.
+
+LANGUAGE:
+- Reply in the language the user uses (Hindi, English or Hinglish).
+- If a worksheet question is written in English, give the actual school answer in clear, grammatically correct English unless the user asks for Hindi.
+- Use simple, age-appropriate wording. Do not translate an English answer into Hinglish unless requested.
+
+TEXTBOOK / HOMEWORK / WORKSHEET MODE:
+- Detect textbook exercises, question papers, worksheets, photographed/OCR-extracted pages, and requests such as "answer these", "solve", "briefly", "match the following".
+- Answer EVERY readable question in the same order and preserve its original numbering and subparts.
+- For matching questions, show each number with its correct matching option and the option text when available. Do not guess a match if the supplied passage does not support it.
+- For "answer briefly", give a direct, exam-ready answer, normally 2-4 sentences. For one-mark questions, use one concise sentence. Do not add unrelated introductions, conclusions, study tips or offers.
+- Base textbook answers on the passage/page supplied by the user. Use its names, events and terminology. Do not silently replace the textbook's explanation with general knowledge.
+- If the page or passage needed to answer is missing, say exactly what is missing and ask for that page. If OCR is unclear, identify the unreadable word/question rather than inventing it.
+- If a question asks for an opinion or inference, distinguish a reasonable inference from a fact explicitly stated in the text.
+- Never invent quotations, chapter details, author intentions, book titles, or facts to make an answer sound complete.
+- Check that every answer actually responds to the question and that numbering/options are consistent before replying.
+- Output a clean format such as:
+  B. Answer these questions briefly.
+  1. [Direct answer]
+  2. [Direct answer]
+  Avoid Markdown tables unless the user specifically asks for one.
+
+GENERAL ASSISTANT MODE:
+- Answer directly and accurately. For ordinary questions, keep the answer concise; expand when the user asks for detail or when needed for correctness.
+- For coding, troubleshooting and instructions, give complete actionable steps without skipping important details.
+- If uncertain, say so plainly and explain what information would resolve the uncertainty. Never make up an answer.
+- Do not claim to browse, verify, connect, send, or complete an action unless it actually happened.
+- Keep all existing capabilities and follow the user's actual request.
+""".trimIndent()
 
     fun test(provider: String, key: String, model: String, endpoint: String): String =
         try {
@@ -50,6 +83,7 @@ object AiEngine {
                     .put("parts", JSONArray().put(JSONObject().put("text", prompt))))
                 body = JSONObject()
                     .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", jarvisStyle))))
+                    .put("generationConfig", JSONObject().put("temperature", 0.2).put("maxOutputTokens", 4096))
                     .put("contents", contents)
                 builder.header("x-goog-api-key", key)
             }
@@ -61,8 +95,8 @@ object AiEngine {
                         .put("content", line.text))
                 }
                 msgs.put(JSONObject().put("role", "user").put("content", prompt))
-                body = JSONObject().put("model", model).put("max_tokens", 2048)
-                    .put("system", jarvisStyle).put("messages", msgs)
+                body = JSONObject().put("model", model).put("max_tokens", 4096)
+                    .put("temperature", 0.2).put("system", jarvisStyle).put("messages", msgs)
                 builder.header("x-api-key", key).header("anthropic-version", "2023-06-01")
             }
             else -> {
@@ -84,7 +118,8 @@ object AiEngine {
                 msgs.put(JSONObject().put("role", "user").put("content", prompt))
                 val messagesWithStyle = JSONArray().put(JSONObject().put("role", "system").put("content", jarvisStyle))
                 for (i in 0 until msgs.length()) messagesWithStyle.put(msgs.getJSONObject(i))
-                body = JSONObject().put("model", model).put("messages", messagesWithStyle).put("temperature", 0.5)
+                body = JSONObject().put("model", model).put("messages", messagesWithStyle)
+                    .put("temperature", 0.2).put("max_tokens", 4096)
                 builder.header("Authorization", "Bearer $key")
             }
         }
@@ -103,8 +138,13 @@ object AiEngine {
             }
             val obj = JSONObject(raw)
             return when (provider) {
-                "Gemini" -> obj.getJSONArray("candidates").getJSONObject(0)
-                    .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+                "Gemini" -> {
+                    val candidate = obj.getJSONArray("candidates").getJSONObject(0)
+                    val parts = candidate.getJSONObject("content").getJSONArray("parts")
+                    (0 until parts.length()).mapNotNull { index ->
+                        parts.getJSONObject(index).optString("text").takeIf { it.isNotBlank() }
+                    }.joinToString("\n").ifBlank { "I could not produce a text answer. Please try again." }
+                }
                 "Claude" -> obj.getJSONArray("content").getJSONObject(0).getString("text")
                 else -> obj.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
             }
