@@ -6,6 +6,9 @@ import android.os.Build
 import android.content.pm.PackageManager
 import android.provider.Settings
 import android.content.Intent
+import android.content.ClipboardManager
+import android.content.ClipData
+import android.widget.Toast
 import android.net.Uri
 import android.provider.CalendarContract
 import android.speech.tts.TextToSpeech
@@ -715,6 +718,16 @@ private fun HomeScreen(
                     Row(verticalAlignment = Alignment.Top) {
                         Box(Modifier.weight(1f)) {
                             AnswerBody(line.text) { openExternalLink(context, it) }
+                        }
+                        IconButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("JARVIS text", line.text))
+                                Toast.makeText(context, "Text copied", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy text", tint = Cyan)
                         }
                         if (line.who == "JARVIS") {
                             IconButton(onClick = { onSpeak(line.text) }, modifier = Modifier.size(34.dp)) {
