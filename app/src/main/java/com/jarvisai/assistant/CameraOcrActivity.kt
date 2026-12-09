@@ -1,5 +1,6 @@
 package com.jarvisai.assistant
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -26,6 +27,8 @@ import java.io.File
 class CameraOcrActivity : ComponentActivity() {
     private lateinit var resultView: TextView
     private var photoUri: Uri? = null
+    private var recognizedText: String = ""
+    private lateinit var askJarvisButton: Button
     private val latinRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val devanagariRecognizer by lazy {
         TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
@@ -37,6 +40,8 @@ class CameraOcrActivity : ComponentActivity() {
             resultView.text = "Photo capture cancelled. Tap Take photo to try again."
             return@registerForActivityResult
         }
+        recognizedText = ""
+        askJarvisButton.isEnabled = false
         resultView.text = "Reading Hindi and English text on this device…"
         try {
             val image = InputImage.fromFilePath(this, uri)
@@ -46,9 +51,11 @@ class CameraOcrActivity : ComponentActivity() {
                 val recognized = completed.mapNotNull { task ->
                     if (task.isSuccessful) (task.result as? Text)?.text?.trim()?.takeIf { it.isNotBlank() } else null
                 }.distinct()
-                resultView.text = if (recognized.isEmpty()) {
+                recognizedText = recognized.joinToString("\n\n")
+                resultView.text = if (recognizedText.isBlank()) {
                     "No readable text found. Try a clearer, well-lit photo."
-                } else recognized.joinToString("\n\n")
+                } else recognizedText
+                askJarvisButton.isEnabled = recognizedText.isNotBlank()
             }.addOnFailureListener {
                 resultView.text = "Could not read this image. Please try again."
             }
@@ -82,6 +89,16 @@ class CameraOcrActivity : ComponentActivity() {
                 resultView.text = resultView.text.toString() + "\n\nCopied."
             }
         }
+        askJarvisButton = Button(this).apply {
+            text = "ASK JARVIS ABOUT THIS PAGE"
+            isEnabled = false
+            setOnClickListener {
+                if (recognizedText.isNotBlank()) {
+                    setResult(Activity.RESULT_OK, android.content.Intent().putExtra(EXTRA_RECOGNIZED_TEXT, recognizedText))
+                    finish()
+                }
+            }
+        }
         resultView = TextView(this).apply {
             text = "Capture a document, sign or printed page. Hindi and English OCR runs on-device."
             textSize = 17f
@@ -93,6 +110,7 @@ class CameraOcrActivity : ComponentActivity() {
         root.addView(title)
         root.addView(button)
         root.addView(copy)
+        root.addView(askJarvisButton)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
@@ -106,6 +124,10 @@ class CameraOcrActivity : ComponentActivity() {
         } catch (_: Exception) {
             resultView.text = "Camera could not be opened. Check camera app availability."
         }
+    }
+
+    companion object {
+        const val EXTRA_RECOGNIZED_TEXT = "com.jarvisai.assistant.RECOGNIZED_TEXT"
     }
 
     override fun onDestroy() {
