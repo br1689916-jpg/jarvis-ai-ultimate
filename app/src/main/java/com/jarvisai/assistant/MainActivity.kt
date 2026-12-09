@@ -403,7 +403,7 @@ private fun GeneratedImageCard(imageBytes: ByteArray) {
 private fun AnswerBody(text: String, onOpenLink: (String) -> Unit) {
     val annotated = remember(text) {
         buildAnnotatedString {
-            val pattern = Regex("""https?://[^\\s<>"']+""")
+            val pattern = Regex("""https?://[^\s<>"']+""")
             var cursor = 0
             pattern.findAll(text).forEach { match ->
                 append(text.substring(cursor, match.range.first))
