@@ -198,7 +198,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         if (prompt.isBlank() || busy) return
         val generateImage = isImageGenerationRequest(prompt)
         val requestedImage = if (generateImage) null else extractImageQuery(prompt) ?: autoImageQuery(prompt)
-        val shouldSearchWeb = !generateImage && shouldSearchWeb(prompt)
+        val needsWebSearch = !generateImage && shouldSearchWeb(prompt)
         webResults = emptyList()
         webSearchFeedback = if (shouldSearchWeb) "SEARCHING THE WEB FOR CURRENT SOURCES..." else ""
         imageResults = emptyList()
@@ -226,7 +226,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         busy = true
         status = if (generateImage) "GENERATING YOUR IMAGE..." else "JARVIS THINKING..."
         scope.launch {
-            val webTask = if (shouldSearchWeb) {
+            val webTask = if (needsWebSearch) {
                 async(Dispatchers.IO) { runCatching { WebSearch.search(prompt, limit = 7) } }
             } else null
             val imageTask = requestedImage?.let { query ->
@@ -243,7 +243,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             val foundWebResults = webResult?.getOrDefault(emptyList()).orEmpty()
             webResults = foundWebResults
             webSearchFeedback = when {
-                !shouldSearchWeb -> ""
+                !needsWebSearch -> ""
                 webResult?.isFailure == true -> "LIVE SEARCH UNAVAILABLE • CHECK INTERNET"
                 foundWebResults.isEmpty() -> "NO WEB SOURCES FOUND • ANSWER MAY NOT BE CURRENT"
                 else -> "FOUND ${foundWebResults.size} WEB SOURCES"
