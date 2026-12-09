@@ -247,13 +247,19 @@ private fun JarvisApp(store: SecureStore, speechActive: Boolean, speak: (String)
         }
         if (prompt.isBlank() || busy) return
         val generateImage = isImageGenerationRequest(prompt)
-        val requestedImage = if (generateImage) null else extractImageQuery(prompt) ?: autoImageQuery(prompt)
+        val photoToEdit = chosenAttachments.firstOrNull { it.mimeType.startsWith("image/") }
+        val photoEditRequest = photoToEdit != null && listOf(
+            "remove background", "background remove", "remove object", "object remove", "change background",
+            "change style", "make it", "enhance photo", "edit photo", "photo edit", "बैकग्राउंड हट",
+            "बैकग्राउंड बदल", "ऑब्जेक्ट हट", "फोटो एडिट", "फोटो का स्टाइल", "फोटो सुधार"
+        ).any { prompt.lowercase().contains(it) }
+        val requestedImage = if (generateImage || photoEditRequest) null else extractImageQuery(prompt) ?: autoImageQuery(prompt)
         val needsWebSearch = !generateImage && (shouldSearchWeb(prompt) || webSearchEnabled || deepResearchEnabled)
         webResults = emptyList()
         webSearchFeedback = if (needsWebSearch) "SEARCHING THE WEB FOR CURRENT SOURCES..." else ""
         imageResults = emptyList()
         generatedImageBytes = null
-        imageFeedback = if (generateImage) "GENERATING IMAGE..." else if (requestedImage != null) "SEARCHING FOR PICTURES..." else ""
+        imageFeedback = if (photoEditRequest) "AI EDITING YOUR PHOTO..." else if (generateImage) "GENERATING IMAGE..." else if (requestedImage != null) "SEARCHING FOR PICTURES..." else ""
         imageSearchLabel = requestedImage.orEmpty()
         val action = try { VoiceFeatureActions.handle(context, prompt) } catch (e: Exception) {
             recordDiagnostic(context, "Voice action failed")
@@ -275,7 +281,7 @@ private fun JarvisApp(store: SecureStore, speechActive: Boolean, speak: (String)
         historyStore.save(userLine)
         val requestHistory = messages.dropLast(1).takeLast(12).toList()
         busy = true
-        status = if (generateImage) "GENERATING YOUR IMAGE..." else "JARVIS THINKING..."
+        status = if (photoEditRequest) "AI PHOTO EDITING..." else if (generateImage) "GENERATING YOUR IMAGE..." else "JARVIS THINKING..."
         scope.launch {
             val attachmentRead = withContext(Dispatchers.IO) {
                 val imagePayloads = mutableListOf<AiAttachment>()
@@ -321,10 +327,14 @@ private fun JarvisApp(store: SecureStore, speechActive: Boolean, speak: (String)
             val imageTask = requestedImage?.let { query ->
                 async(Dispatchers.IO) { runCatching { ImageSearch.search(query, limit = 8) } }
             }
-            val generatedTask = if (generateImage) {
+            val generatedTask = if (generateImage || photoEditRequest) {
                 async(Dispatchers.IO) { runCatching {
-                    if (provider != "Gemini") throw IllegalStateException("AI image creation currently needs Gemini selected in Settings.")
-                    GeminiImageGenerator.generate(apiKey, prompt)
+                    if (provider != "Gemini") throw IllegalStateException("AI image generation and photo editing currently need Gemini selected in Settings.")
+                    if (photoEditRequest) {
+                        val original = attachmentRead.first.firstOrNull()
+                            ?: throw IllegalStateException("Could not read the selected photo. Please select it again.")
+                        GeminiImageGenerator.edit(apiKey, prompt, original.bytes, original.mimeType)
+                    } else GeminiImageGenerator.generate(apiKey, prompt)
                 } }
             } else null
 
@@ -354,6 +364,7 @@ private fun JarvisApp(store: SecureStore, speechActive: Boolean, speak: (String)
             generatedImageBytes = generatedResult?.getOrNull()
             imageFeedback = when {
                 generatedResult?.isFailure == true -> "IMAGE GENERATION FAILED: ${generatedResult.exceptionOrNull()?.message ?: "Please check Gemini settings."}"
+                generatedImageBytes != null && photoEditRequest -> "YOUR AI-EDITED PHOTO IS READY"
                 generatedImageBytes != null -> "YOUR AI-GENERATED IMAGE IS READY"
                 imageResult?.isFailure == true -> "PICTURE SEARCH FAILED. CHECK INTERNET CONNECTION."
                 requestedImage != null && imageResults.isEmpty() -> "NO PICTURES FOUND. TRY A DIFFERENT SEARCH WORD."
@@ -368,6 +379,7 @@ private fun JarvisApp(store: SecureStore, speechActive: Boolean, speak: (String)
             status = when {
                 answer.startsWith("ERROR:") -> "CHECK API SETTINGS"
                 generatedResult?.isFailure == true -> "ANSWER READY • IMAGE GENERATION FAILED"
+                generatedImageBytes != null && photoEditRequest -> "ANSWER + AI-EDITED PHOTO READY"
                 generatedImageBytes != null -> "ANSWER + GENERATED IMAGE READY"
                 imageResult?.isFailure == true -> "ANSWER READY • IMAGE SEARCH UNAVAILABLE"
                 requestedImage != null && imageResults.isNotEmpty() -> "ANSWER + IMAGES READY"
@@ -1046,7 +1058,7 @@ private fun ChatComposer(
         if (attachments.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                 items(attachments, key = { it.uri.toString() }) { item ->
-                    Row(Modifier.background(Panel2, RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(start = 9.dp, end = 3.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.background(Panel2, RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(start = 9.dp, top = 3.dp, end = 3.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             when { item.mimeType.startsWith("image/") -> Icons.Default.Image; item.mimeType.startsWith("video/") -> Icons.Default.VideoFile; else -> Icons.Default.AttachFile },
                             contentDescription = null, tint = Cyan, modifier = Modifier.size(16.dp)
