@@ -610,7 +610,23 @@ private fun SettingsPanel(
         OutlinedTextField(value = videoEditKey, onValueChange = setVideoEditKey, modifier = Modifier.fillMaxWidth(), label = { Text("Video Editing API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
         OutlinedTextField(value = braveKey, onValueChange = setBraveKey, modifier = Modifier.fillMaxWidth(), label = { Text("Real Image Search API Key (Brave)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
         Text("Each key is saved separately with encrypted local storage. A key field alone does not activate a provider; the matching API integration is also required.", color = Muted, fontSize = 10.sp)
-        OutlinedTextField(value = model, onValueChange = setModel, modifier = Modifier.fillMaxWidth(), label = { Text("Model ID") }, singleLine = true)
+        var modelMenuExpanded by remember { mutableStateOf(false) }
+        Text("AVAILABLE MODEL PRESETS", color = Cyan, fontWeight = FontWeight.Bold)
+        Box {
+            OutlinedButton(onClick = { modelMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Choose $provider model • $model")
+            }
+            DropdownMenu(expanded = modelMenuExpanded, onDismissRequest = { modelMenuExpanded = false }) {
+                modelPresets(provider).forEach { preset ->
+                    DropdownMenuItem(
+                        text = { Column { Text(preset.first); Text(preset.second, color = Muted, fontSize = 10.sp) } },
+                        onClick = { setModel(preset.first); modelMenuExpanded = false }
+                    )
+                }
+            }
+        }
+        OutlinedTextField(value = model, onValueChange = setModel, modifier = Modifier.fillMaxWidth(), label = { Text("Model ID (editable)") }, singleLine = true)
+        Text("Choose a preset or enter an exact model ID supported by your provider. Availability, billing and API access depend on your account.", color = Muted, fontSize = 10.sp)
         OutlinedTextField(value = endpoint, onValueChange = setEndpoint, modifier = Modifier.fillMaxWidth(), label = { Text("Custom API URL (optional)") }, singleLine = true)
         Button(onClick = onTest, enabled = !busy && (if (provider == "Gemini") geminiKey.isNotBlank() else apiKey.isNotBlank()), modifier = Modifier.fillMaxWidth()) {
             Text(if (busy) "Testing..." else "TEST API CONNECTION")
@@ -678,11 +694,56 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
 private fun defaultModel(provider: String): String = when (provider) {
     "Gemini" -> "gemini-3.8-flash"
     "OpenAI" -> "gpt-4o-mini"
-    "Claude" -> "claude-3-5-haiku-latest"
+    "Claude" -> "claude-sonnet-5-5"
     "Groq" -> "openai/gpt-oss-120b"
-    "OpenRouter" -> "openai/gpt-4o-mini"
+    "OpenRouter" -> "google/gemini-3.8-flash"
     "DeepSeek" -> "deepseek-chat"
     else -> "your-model-name"
+}
+
+private fun modelPresets(provider: String): List<Pair<String, String>> = when (provider) {
+    "Gemini" -> listOf(
+        "gemini-3.8-flash" to "Fast • everyday chat and multimodal input",
+        "gemini-3.8-live" to "Live / realtime workflows (API access required)",
+        "gemini-4-argon" to "Advanced reasoning (check account availability)",
+        "gemini-3.5-flash" to "Fast general-purpose model",
+        "gemini-3.5-flash-lite" to "Lower-cost, high-volume tasks",
+        "gemini-2.5-pro" to "Advanced reasoning; check retirement status",
+        "gemini-2.5-flash" to "Fast multimodal model; check retirement status"
+    )
+    "OpenAI" -> listOf(
+        "gpt-6.2-astra" to "Flagship reasoning and coding",
+        "gpt-6.2-sol" to "General work and coding",
+        "gpt-6.1-terra" to "Visual reasoning and writing",
+        "gpt-6-luna" to "Fast, lower-cost workloads",
+        "gpt-5.6-sol" to "Previous-generation general model",
+        "gpt-5.5" to "Coding and professional work",
+        "gpt-5.4-mini" to "Fast coding and sub-tasks",
+        "gpt-4o-mini" to "Legacy-compatible lightweight model"
+    )
+    "Claude" -> listOf(
+        "claude-opus-5-5" to "Advanced reasoning and coding",
+        "claude-sonnet-5-5" to "Balanced speed and intelligence",
+        "claude-haiku-5-5" to "Fast, lower-latency tasks"
+    )
+    "Groq" -> listOf(
+        "openai/gpt-oss-120b" to "Reasoning and coding",
+        "openai/gpt-oss-20b" to "Fast, efficient model",
+        "llama-3.3-70b-versatile" to "General-purpose Llama",
+        "llama-3.1-8b-instant" to "Very fast lightweight model",
+        "qwen/qwen3.8-27b" to "Vision-capable model; provider access required"
+    )
+    "OpenRouter" -> listOf(
+        "google/gemini-3.8-flash" to "Gemini fast model",
+        "openai/gpt-6.2-sol" to "OpenAI general-purpose",
+        "anthropic/claude-sonnet-5.5" to "Claude balanced model",
+        "deepseek/deepseek-chat" to "DeepSeek chat"
+    )
+    "DeepSeek" -> listOf(
+        "deepseek-chat" to "General chat and coding",
+        "deepseek-reasoner" to "Reasoning model"
+    )
+    else -> listOf("your-model-name" to "Enter the model ID supported by your custom API")
 }
 
 data class ChatLine(val who: String, val text: String)
