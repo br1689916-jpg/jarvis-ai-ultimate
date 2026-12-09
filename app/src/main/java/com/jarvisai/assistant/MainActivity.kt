@@ -200,7 +200,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         val requestedImage = if (generateImage) null else extractImageQuery(prompt) ?: autoImageQuery(prompt)
         val needsWebSearch = !generateImage && shouldSearchWeb(prompt)
         webResults = emptyList()
-        webSearchFeedback = if (shouldSearchWeb) "SEARCHING THE WEB FOR CURRENT SOURCES..." else ""
+        webSearchFeedback = if (needsWebSearch) "SEARCHING THE WEB FOR CURRENT SOURCES..." else ""
         imageResults = emptyList()
         generatedImageBytes = null
         imageFeedback = if (generateImage) "GENERATING IMAGE..." else if (requestedImage != null) "SEARCHING FOR PICTURES..." else ""
