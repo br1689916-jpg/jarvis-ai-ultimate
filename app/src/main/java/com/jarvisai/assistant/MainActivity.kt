@@ -451,15 +451,15 @@ private fun ImageGallery(query: String, results: List<ImageSearchResult>) {
                     )
                     Text(item.title, color = WhiteBlue, fontSize = 11.sp, maxLines = 2)
                     Text(
-                        if (item.license.isBlank()) "Wikimedia Commons • Open source page for details"
-                        else "License: ${item.license} • Wikimedia Commons",
+                        if (item.license.isBlank()) "Openverse / Wikimedia • Check source terms"
+                        else "License: ${item.license} • Openverse / Wikimedia",
                         color = Muted, fontSize = 9.sp, maxLines = 2
                     )
                     Text("VIEW SOURCE", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        Text("Images are provided by Wikimedia Commons. Tap a result to check its source and reuse license.", color = Muted, fontSize = 10.sp)
+        Text("Images are found through Openverse and Wikimedia Commons. Tap a result to check its source and license before reuse.", color = Muted, fontSize = 10.sp)
     }
 }
 
