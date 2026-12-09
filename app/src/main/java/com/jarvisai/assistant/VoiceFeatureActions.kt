@@ -27,6 +27,20 @@ object VoiceFeatureActions {
             return "JARVIS Hindi and English text scanner opened."
         }
 
+        val asksForImage = (lower.contains("image") || lower.contains("photo") ||
+            lower.contains("picture") || lower.contains("तस्वीर") || lower.contains("फोटो") || lower.contains("चित्र")) &&
+            (lower.contains("bhejo") || lower.contains("dikhao") || lower.contains("dikha") ||
+             lower.contains("send") || lower.contains("show") || lower.contains("do") ||
+             lower.contains("chahiye") || lower.contains("भेजो") || lower.contains("दिखाओ") ||
+             lower.contains("दिखा") || lower.contains("चाहिए"))
+        if (asksForImage) {
+            val intent = Intent(context, ImageSearchActivity::class.java)
+                .putExtra(ImageSearchActivity.EXTRA_QUERY, q)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            return "JARVIS is showing image-search results for: " + q
+        }
+
         val youtubePrefix = listOf(
             "play song ", "play ", "search youtube for ", "youtube par ",
             "यूट्यूब पर ", "गाना चलाओ ", "गाना बजाओ "
