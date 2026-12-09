@@ -23,10 +23,45 @@ object ImageSearch {
     fun search(query: String, limit: Int = 12): List<ImageSearchResult> {
         val clean = query.trim().take(120)
         require(clean.isNotBlank()) { "Please provide an image search term." }
+        val count = limit.coerceIn(1, 20)
+        val openverse = runCatching { searchOpenverse(clean, count) }.getOrDefault(emptyList())
+        if (openverse.size >= minOf(4, count)) return openverse
+        val commons = runCatching { searchCommons(clean, count) }.getOrDefault(emptyList())
+        return (openverse + commons).distinctBy { it.imageUrl }.take(count)
+    }
+
+    private fun searchOpenverse(query: String, limit: Int): List<ImageSearchResult> {
+        val url = "https://api.openverse.org/v1/images/".toHttpUrl().newBuilder()
+            .addQueryParameter("q", query)
+            .addQueryParameter("page_size", limit.toString())
+            .addQueryParameter("mature", "false")
+            .build()
+        val request = Request.Builder().url(url)
+            .header("User-Agent", "JARVIS-AI-Android/1.0 (image search)")
+            .header("Accept", "application/json").get().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("Image search HTTP ${response.code}")
+            val results = JSONObject(response.body?.string().orEmpty()).optJSONArray("results") ?: return emptyList()
+            return (0 until results.length()).mapNotNull { i ->
+                val item = results.optJSONObject(i) ?: return@mapNotNull null
+                val image = item.optString("thumbnail").ifBlank { item.optString("url") }
+                val page = item.optString("foreign_landing_url")
+                if (!image.startsWith("https://") || !page.startsWith("https://")) return@mapNotNull null
+                ImageSearchResult(
+                    title = item.optString("title").ifBlank { query }.take(120),
+                    imageUrl = image,
+                    pageUrl = page,
+                    license = item.optString("license").ifBlank { "See source terms" }.take(80)
+                )
+            }
+        }
+    }
+
+    private fun searchCommons(query: String, limit: Int): List<ImageSearchResult> {
         val url = "https://commons.wikimedia.org/w/api.php".toHttpUrl().newBuilder()
             .addQueryParameter("action", "query")
             .addQueryParameter("generator", "search")
-            .addQueryParameter("gsrsearch", "filetype:bitmap $clean")
+            .addQueryParameter("gsrsearch", "filetype:bitmap $query")
             .addQueryParameter("gsrnamespace", "6")
             .addQueryParameter("gsrlimit", limit.coerceIn(1, 20).toString())
             .addQueryParameter("prop", "imageinfo")
@@ -34,14 +69,11 @@ object ImageSearch {
             .addQueryParameter("iiurlwidth", "640")
             .addQueryParameter("format", "json")
             .build()
-        val request = Request.Builder()
-            .url(url)
+        val request = Request.Builder().url(url)
             .header("User-Agent", "JARVIS-AI-Android/1.0 (image search)")
-            .header("Accept", "application/json")
-            .get().build()
-
+            .header("Accept", "application/json").get().build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException("Image search service returned HTTP ${response.code}")
+            if (!response.isSuccessful) throw IllegalStateException("Wikimedia image search HTTP ${response.code}")
             val root = JSONObject(response.body?.string().orEmpty())
             val pages = root.optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
             val results = mutableListOf<ImageSearchResult>()
@@ -51,23 +83,16 @@ object ImageSearch {
                 val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
                 val image = info.optString("thumburl").ifBlank { info.optString("url") }
                 val pageUrl = info.optString("descriptionurl")
-                val parsedImage = image.toHttpUrlOrNullSafe() ?: continue
-                if (parsedImage.host != "upload.wikimedia.org") continue
-                if (!pageUrl.startsWith("https://commons.wikimedia.org/")) continue
+                if (!image.startsWith("https://upload.wikimedia.org/") ||
+                    !pageUrl.startsWith("https://commons.wikimedia.org/")) continue
                 val metadata = info.optJSONObject("extmetadata")
                 val license = metadata?.optJSONObject("LicenseShortName")?.optString("value").orEmpty()
-                results.add(
-                    ImageSearchResult(
-                        title = page.optString("title").removePrefix("File:").take(120),
-                        imageUrl = image,
-                        pageUrl = pageUrl,
-                        license = license.take(80)
-                    )
-                )
+                results.add(ImageSearchResult(
+                    title = page.optString("title").removePrefix("File:").take(120),
+                    imageUrl = image, pageUrl = pageUrl, license = license.take(80).ifBlank { "Wikimedia Commons" }
+                ))
             }
             return results
         }
     }
-
-    private fun String.toHttpUrlOrNullSafe() = runCatching { this.toHttpUrl() }.getOrNull()
 }
