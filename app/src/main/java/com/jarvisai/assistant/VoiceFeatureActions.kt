@@ -27,18 +27,25 @@ object VoiceFeatureActions {
             return "JARVIS Hindi and English text scanner opened."
         }
 
-        val asksForImage = (lower.contains("image") || lower.contains("photo") ||
-            lower.contains("picture") || lower.contains("तस्वीर") || lower.contains("फोटो") || lower.contains("चित्र")) &&
-            (lower.contains("bhejo") || lower.contains("dikhao") || lower.contains("dikha") ||
-             lower.contains("send") || lower.contains("show") || lower.contains("do") ||
-             lower.contains("chahiye") || lower.contains("भेजो") || lower.contains("दिखाओ") ||
-             lower.contains("दिखा") || lower.contains("चाहिए"))
-        if (asksForImage) {
+        val hasImageIntent = listOf(
+            "image", "images", "photo", "picture", "pics", "tasveer", "तस्वीर", "फोटो", "चित्र", "इमेज"
+        ).any { lower.contains(it) }
+        val hasImageRequest = listOf(
+            "bhejo", "bhej", "dikhao", "dikha", "show", "send", "chahiye", "want", "do",
+            "भेजो", "भेज", "दिखाओ", "दिखा", "चाहिए", "दो"
+        ).any { lower.contains(it) }
+        if (hasImageIntent && (hasImageRequest || lower.contains("ka image") ||
+                lower.contains("ki image") || lower.contains("का इमेज") || lower.contains("की इमेज") ||
+                lower.contains("का फोटो") || lower.contains("की फोटो"))) {
+            val cleanQuery = q.replace(
+                Regex("(?i)\\b(please|send me|show me|bhej do|bhejo|bhej|dikha do|dikhao|dikha|chahiye|image|images|photo|picture|pics)\\b"),
+                " "
+            ).replace(Regex("\\s+"), " ").trim().ifBlank { q }
             val intent = Intent(context, ImageSearchActivity::class.java)
-                .putExtra(ImageSearchActivity.EXTRA_QUERY, q)
+                .putExtra(ImageSearchActivity.EXTRA_QUERY, cleanQuery)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
-            return "JARVIS is showing image-search results for: " + q
+            return "JARVIS is showing image-search results for: " + cleanQuery
         }
 
         val youtubePrefix = listOf(
