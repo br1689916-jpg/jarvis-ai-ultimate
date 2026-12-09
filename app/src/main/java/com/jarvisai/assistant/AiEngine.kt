@@ -26,6 +26,47 @@ object AiEngine {
         try { request(provider, key, model, endpoint, history, prompt) }
         catch (e: Exception) { "ERROR: ${safeError(e)}" }
 
+
+    /** Sends a compressed local photo to Groq's vision-capable Qwen model. */
+    fun analyzeGroqImage(key: String, imageDataUrl: String, prompt: String): String {
+        require(key.isNotBlank()) { "Groq API key is empty. Open Settings and save your key." }
+        require(imageDataUrl.startsWith("data:image/jpeg;base64,")) { "Invalid image data." }
+        val content = JSONArray()
+            .put(JSONObject().put("type", "text").put("text", prompt))
+            .put(JSONObject().put("type", "image_url")
+                .put("image_url", JSONObject().put("url", imageDataUrl)))
+        val body = JSONObject()
+            .put("model", "qwen/qwen3.8-27b")
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+            .put("temperature", 0.2)
+            .put("max_completion_tokens", 1800)
+        val request = Request.Builder()
+            .url("https://api.groq.com/openai/v1/chat/completions")
+            .header("Authorization", "Bearer " + key)
+            .header("Accept", "application/json")
+            .post(body.toString().toRequestBody(jsonType)).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(providerError(response.code, raw))
+            val answer = JSONObject(raw).getJSONArray("choices").getJSONObject(0)
+                .getJSONObject("message").optString("content").trim()
+            if (answer.isBlank()) throw IllegalStateException("Vision model returned an empty answer.")
+            return answer
+        }
+    }
+
+    private fun providerError(code: Int, raw: String): String {
+        val detail = runCatching { JSONObject(raw).optJSONObject("error")?.optString("message").orEmpty() }
+            .getOrDefault("").take(220)
+        val generic = when (code) {
+            401, 403 -> "Authentication failed. Check API key and provider permissions."
+            429 -> "Provider rate limit reached. Wait and retry."
+            in 500..599 -> "AI provider is temporarily unavailable."
+            else -> "AI provider returned HTTP " + code + "."
+        }
+        return if (detail.isBlank()) generic else generic + " " + detail
+    }
+
     private fun request(provider: String, key: String, model: String, endpoint: String,
                         history: List<ChatLine>, prompt: String): String {
         require(key.isNotBlank()) { "API key is empty" }
