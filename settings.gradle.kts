@@ -3,9 +3,9 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
-        // Google-hosted Maven Central mirror helps avoid transient Maven Central HTTP 429 rate limits.
+        // Use Google's Maven Central mirror as the sole Central source to avoid falling back
+        // to rate-limited repo.maven.apache.org (HTTP 429).
         maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
-        mavenCentral()
         maven { url = uri("https://jitpack.io") }
     }
 }
