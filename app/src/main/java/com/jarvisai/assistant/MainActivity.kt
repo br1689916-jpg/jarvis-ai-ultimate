@@ -693,58 +693,69 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
 
 private fun defaultModel(provider: String): String = when (provider) {
     "Gemini" -> "gemini-3.8-flash"
-    "OpenAI" -> "gpt-4o-mini"
-    "Claude" -> "claude-3-5-haiku-latest"
+    "OpenAI" -> "gpt-5.5"
+    "Claude" -> "claude-sonnet-5"
     "Groq" -> "openai/gpt-oss-120b"
-    "OpenRouter" -> "openai/gpt-4o-mini"
-    "DeepSeek" -> "deepseek-chat"
+    "OpenRouter" -> "google/gemini-3.8-flash"
+    "DeepSeek" -> "deepseek-flash"
     else -> "your-model-name"
 }
 
-private fun modelPresets(provider: String): List<Pair<String, String>> = when (provider) {
+privatprivate fun modelPresets(provider: String): List<Pair<String, String>> = when (provider) {
     "Gemini" -> listOf(
-        "gemini-3.8-flash" to "Fast • everyday chat and multimodal input",
-        "gemini-3.8-live" to "Live / realtime workflows (API access required)",
-        "gemini-4-argon" to "Advanced reasoning (check account availability)",
-        "gemini-3.5-flash" to "Fast general-purpose model",
+        "gemini-3.8-flash" to "General chat, reasoning and multimodal understanding",
+        "gemini-3.7-flash" to "Fast multimodal chat",
+        "gemini-3.6-flash" to "Stable Flash model",
+        "gemini-3.5-flash" to "General-purpose chat",
         "gemini-3.5-flash-lite" to "Lower-cost, high-volume tasks",
-        "gemini-2.5-pro" to "Advanced reasoning; check retirement status",
-        "gemini-2.5-flash" to "Fast multimodal model; check retirement status"
+        "gemini-3.1-pro-preview" to "Advanced reasoning and coding • preview",
+        "gemini-3.1-flash-lite" to "Fast, cost-efficient tasks",
+        "gemini-3.1-flash-image" to "Image generation and editing model",
+        "gemini-3.1-flash-lite-image" to "Lightweight image generation model",
+        "gemini-3-pro-image" to "High-quality image generation and editing",
+        "gemini-2.5-flash-image" to "Image generation model",
+        "gemini-omni-1.1-flash" to "Video generation and editing • paid tier"
     )
     "OpenAI" -> listOf(
-        "gpt-6.2-astra" to "Flagship reasoning and coding",
+        "gpt-6.2-astra" to "Advanced reasoning and coding",
         "gpt-6.2-sol" to "General work and coding",
         "gpt-6.1-terra" to "Visual reasoning and writing",
-        "gpt-6-luna" to "Fast, lower-cost workloads",
+        "gpt-6-luna" to "Fast general workloads",
         "gpt-5.6-sol" to "Previous-generation general model",
-        "gpt-5.5" to "Coding and professional work",
-        "gpt-5.4-mini" to "Fast coding and sub-tasks",
-        "gpt-4o-mini" to "Legacy-compatible lightweight model"
+        "gpt-5.5" to "General chat and coding",
+        "gpt-5.4-mini" to "Fast, lower-cost tasks",
+        "gpt-5.2" to "General-purpose model",
+        "gpt-4o-mini" to "Legacy-compatible lightweight model",
+        "gpt-image-2.6-sunburst" to "Image generation and precision editing",
+        "gpt-image-2.6-flare" to "Fast image generation and editing",
+        "gpt-image-2.5-sunburst" to "Image generation and precision editing",
+        "gpt-image-2.5-flare" to "Fast image generation and editing"
     )
     "Claude" -> listOf(
-        "claude-fable-5-2" to "Advanced long-horizon reasoning",
-        "claude-opus-5-5" to "Advanced reasoning and coding",
-        "claude-sonnet-5-5" to "Balanced speed and intelligence",
-        "claude-haiku-5-5" to "Fast, lower-latency tasks"
+        "claude-fable-5" to "Advanced reasoning",
+        "claude-opus-5" to "Advanced reasoning and coding",
+        "claude-sonnet-5" to "Balanced speed and intelligence",
+        "claude-opus-4-8" to "Advanced reasoning",
+        "claude-opus-4-7" to "Advanced coding and reasoning",
+        "claude-sonnet-4-6" to "Balanced general-purpose model",
+        "claude-haiku-4-5-20251001" to "Fast, lower-latency tasks"
     )
     "Groq" -> listOf(
         "openai/gpt-oss-120b" to "Reasoning and coding",
         "openai/gpt-oss-20b" to "Fast, efficient model",
         "llama-3.3-70b-versatile" to "General-purpose Llama",
         "llama-3.1-8b-instant" to "Very fast lightweight model",
-        "qwen/qwen3.8-27b" to "Vision-capable model; provider access required"
+        "qwen/qwen3.8-27b" to "Vision-capable model for Lens"
     )
     "OpenRouter" -> listOf(
         "google/gemini-3.8-flash" to "Gemini fast model",
-        "openai/gpt-6.2-sol" to "OpenAI general-purpose",
-        "anthropic/claude-sonnet-5.5" to "Claude balanced model",
-        "deepseek/deepseek-chat" to "DeepSeek chat"
+        "openai/gpt-5.5" to "OpenAI general-purpose",
+        "anthropic/claude-sonnet-5" to "Claude balanced model",
+        "deepseek/deepseek-flash" to "DeepSeek fast model"
     )
     "DeepSeek" -> listOf(
-        "deepseek-chat" to "General chat and coding",
-        "deepseek-reasoner" to "Reasoning model"
+        "deepseek-flash" to "Fast model with vision and reasoning",
+        "deepseek-v4-pro" to "Advanced reasoning and coding"
     )
     else -> listOf("your-model-name" to "Enter the model ID supported by your custom API")
-}
-
-data class ChatLine(val who: String, val text: String)
+}class ChatLine(val who: String, val text: String)
