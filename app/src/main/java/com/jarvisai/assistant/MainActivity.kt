@@ -694,9 +694,9 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
 private fun defaultModel(provider: String): String = when (provider) {
     "Gemini" -> "gemini-3.8-flash"
     "OpenAI" -> "gpt-4o-mini"
-    "Claude" -> "claude-sonnet-5-5"
+    "Claude" -> "claude-3-5-haiku-latest"
     "Groq" -> "openai/gpt-oss-120b"
-    "OpenRouter" -> "google/gemini-3.8-flash"
+    "OpenRouter" -> "openai/gpt-4o-mini"
     "DeepSeek" -> "deepseek-chat"
     else -> "your-model-name"
 }
@@ -722,6 +722,7 @@ private fun modelPresets(provider: String): List<Pair<String, String>> = when (p
         "gpt-4o-mini" to "Legacy-compatible lightweight model"
     )
     "Claude" -> listOf(
+        "claude-fable-5-2" to "Advanced long-horizon reasoning",
         "claude-opus-5-5" to "Advanced reasoning and coding",
         "claude-sonnet-5-5" to "Balanced speed and intelligence",
         "claude-haiku-5-5" to "Fast, lower-latency tasks"
