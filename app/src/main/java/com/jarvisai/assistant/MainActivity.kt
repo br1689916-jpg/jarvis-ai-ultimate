@@ -104,6 +104,11 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var apiKey by remember { mutableStateOf(store.get("apiKey", "")) }
     var geminiKey by remember { mutableStateOf(store.get("gemini_api_key", if (store.get("provider", "Gemini") == "Gemini") store.get("apiKey", "") else "")) }
     var braveKey by remember { mutableStateOf(store.get("brave_image_api_key", "")) }
+    var lensKey by remember { mutableStateOf(store.get("lens_api_key", "")) }
+    var imageGenKey by remember { mutableStateOf(store.get("image_generation_api_key", "")) }
+    var imageEditKey by remember { mutableStateOf(store.get("image_editing_api_key", "")) }
+    var videoGenKey by remember { mutableStateOf(store.get("video_generation_api_key", "")) }
+    var videoEditKey by remember { mutableStateOf(store.get("video_editing_api_key", "")) }
     var model by remember {
         mutableStateOf(
             store.get("model", defaultModel(provider)).let {
@@ -228,6 +233,11 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             apiKey, { apiKey = it; status = if (store.put("apiKey", it)) "API KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
                             geminiKey, { geminiKey = it; status = if (store.put("gemini_api_key", it)) "GEMINI KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
                             braveKey, { braveKey = it; status = if (store.put("brave_image_api_key", it)) "BRAVE IMAGE KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
+                            lensKey, { lensKey = it; status = if (store.put("lens_api_key", it)) "LENS KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
+                            imageGenKey, { imageGenKey = it; status = if (store.put("image_generation_api_key", it)) "IMAGE GENERATION KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
+                            imageEditKey, { imageEditKey = it; status = if (store.put("image_editing_api_key", it)) "IMAGE EDITING KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
+                            videoGenKey, { videoGenKey = it; status = if (store.put("video_generation_api_key", it)) "VIDEO GENERATION KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
+                            videoEditKey, { videoEditKey = it; status = if (store.put("video_editing_api_key", it)) "VIDEO EDITING KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
                             model, { model = it; if (!store.put("model", it)) status = "SECURE STORAGE ERROR" },
                             endpoint, { endpoint = it; if (!store.put("endpoint", it)) status = "SECURE STORAGE ERROR" },
                             testResult = testResult,
@@ -526,6 +536,11 @@ private fun SettingsScreen(
     apiKey: String, setApiKey: (String) -> Unit,
     geminiKey: String, setGeminiKey: (String) -> Unit,
     braveKey: String, setBraveKey: (String) -> Unit,
+    lensKey: String, setLensKey: (String) -> Unit,
+    imageGenKey: String, setImageGenKey: (String) -> Unit,
+    imageEditKey: String, setImageEditKey: (String) -> Unit,
+    videoGenKey: String, setVideoGenKey: (String) -> Unit,
+    videoEditKey: String, setVideoEditKey: (String) -> Unit,
     model: String, setModel: (String) -> Unit,
     endpoint: String, setEndpoint: (String) -> Unit,
     testResult: String, wakeWordEnabled: Boolean, onWakeWordToggle: () -> Unit,
@@ -534,7 +549,10 @@ private fun SettingsScreen(
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("AI CONFIGURATION", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        SettingsPanel(provider, setProvider, apiKey, setApiKey, geminiKey, setGeminiKey, braveKey, setBraveKey, model, setModel, endpoint, setEndpoint, testResult, onTest, busy)
+        SettingsPanel(provider, setProvider, apiKey, setApiKey, geminiKey, setGeminiKey, braveKey, setBraveKey,
+            lensKey, setLensKey, imageGenKey, setImageGenKey, imageEditKey, setImageEditKey,
+            videoGenKey, setVideoGenKey, videoEditKey, setVideoEditKey,
+            model, setModel, endpoint, setEndpoint, testResult, onTest, busy)
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("HEY JARVIS • HOME SCREEN MODE", color = Cyan, fontWeight = FontWeight.Bold)
             Text("Say Hey Jarvis from your Home Screen. A floating assistant panel will listen and speak the AI reply.", color = WhiteBlue, fontSize = 12.sp)
@@ -558,6 +576,11 @@ private fun SettingsPanel(
     apiKey: String, setApiKey: (String) -> Unit,
     geminiKey: String, setGeminiKey: (String) -> Unit,
     braveKey: String, setBraveKey: (String) -> Unit,
+    lensKey: String, setLensKey: (String) -> Unit,
+    imageGenKey: String, setImageGenKey: (String) -> Unit,
+    imageEditKey: String, setImageEditKey: (String) -> Unit,
+    videoGenKey: String, setVideoGenKey: (String) -> Unit,
+    videoEditKey: String, setVideoEditKey: (String) -> Unit,
     model: String, setModel: (String) -> Unit,
     endpoint: String, setEndpoint: (String) -> Unit,
     testResult: String, onTest: () -> Unit, busy: Boolean
@@ -579,8 +602,14 @@ private fun SettingsPanel(
         } else {
             OutlinedTextField(value = apiKey, onValueChange = setApiKey, modifier = Modifier.fillMaxWidth(), label = { Text("$provider API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
         }
-        OutlinedTextField(value = braveKey, onValueChange = setBraveKey, modifier = Modifier.fillMaxWidth(), label = { Text("Brave Image Search API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-        Text("Brave Image Search needs an active plan that includes Image Search.", color = Muted, fontSize = 10.sp)
+        Text("FEATURE-SPECIFIC API KEYS", color = Cyan, fontWeight = FontWeight.Bold)
+        OutlinedTextField(value = lensKey, onValueChange = setLensKey, modifier = Modifier.fillMaxWidth(), label = { Text("Lens / Photo Understanding API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        OutlinedTextField(value = imageGenKey, onValueChange = setImageGenKey, modifier = Modifier.fillMaxWidth(), label = { Text("Image Generation API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        OutlinedTextField(value = imageEditKey, onValueChange = setImageEditKey, modifier = Modifier.fillMaxWidth(), label = { Text("Image Editing API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        OutlinedTextField(value = videoGenKey, onValueChange = setVideoGenKey, modifier = Modifier.fillMaxWidth(), label = { Text("Video Generation API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        OutlinedTextField(value = videoEditKey, onValueChange = setVideoEditKey, modifier = Modifier.fillMaxWidth(), label = { Text("Video Editing API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        OutlinedTextField(value = braveKey, onValueChange = setBraveKey, modifier = Modifier.fillMaxWidth(), label = { Text("Real Image Search API Key (Brave)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        Text("Each key is saved separately with encrypted local storage. A key field alone does not activate a provider; the matching API integration is also required.", color = Muted, fontSize = 10.sp)
         OutlinedTextField(value = model, onValueChange = setModel, modifier = Modifier.fillMaxWidth(), label = { Text("Model ID") }, singleLine = true)
         OutlinedTextField(value = endpoint, onValueChange = setEndpoint, modifier = Modifier.fillMaxWidth(), label = { Text("Custom API URL (optional)") }, singleLine = true)
         Button(onClick = onTest, enabled = !busy && (if (provider == "Gemini") geminiKey.isNotBlank() else apiKey.isNotBlank()), modifier = Modifier.fillMaxWidth()) {
