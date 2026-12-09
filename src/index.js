@@ -38,7 +38,7 @@ async function refreshGoogle(env, token) {
   const body = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, refresh_token: token.refresh_token, grant_type: "refresh_token" });
   const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body });
   const data = await r.json(); if (!r.ok || !data.access_token) throw new Error("Google token refresh failed");
-  return { ...token, ...data, refresh_token: token.refresh_token };
+  return { ...token, ...data, refresh_token: token.refresh_token, expiry_date: Date.now() + Number(data.expires_in || 3600) * 1000 };
 }
 async function handleCallback(request, env, provider) {
   const url = new URL(request.url), code = url.searchParams.get("code"), state = url.searchParams.get("state");
