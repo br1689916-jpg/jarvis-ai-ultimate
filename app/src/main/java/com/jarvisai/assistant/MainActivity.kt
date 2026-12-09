@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
                     tts.setPitch(store.get("speech_pitch", "0.82").toFloatOrNull()?.coerceIn(0.65f, 1.25f) ?: 0.82f)
                     tts.setSpeechRate(store.get("speech_rate", "0.92").toFloatOrNull()?.coerceIn(0.5f, 1.5f) ?: 0.92f)
                     tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
-                }, stopSpeaking = { tts.stop() })
+                }, stopSpeaking = { tts.stop() }, isSpeaking = { tts.isSpeaking })
             }
         }
     }
@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeaking: () -> Unit) {
+private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeaking: () -> Unit, isSpeaking: () -> Boolean) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var provider by remember { mutableStateOf(store.get("provider", "Gemini")) }
@@ -119,15 +119,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeaking:
     if (store.get("model", model) != model) store.put("model", model)
     var endpoint by remember { mutableStateOf(store.get("endpoint", "")) }
     var message by remember { mutableStateOf("") }
-    var activeSpeechText by remember { mutableStateOf<String?>(null) }
     fun toggleSpeech(text: String) {
-        if (activeSpeechText == text) {
-            stopSpeaking()
-            activeSpeechText = null
-        } else {
-            speak(text)
-            activeSpeechText = text
-        }
+        if (isSpeaking()) stopSpeaking() else speak(text)
     }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf(if (store.isAvailable) "SYSTEM ONLINE • READY" else "SECURE STORAGE UNAVAILABLE • API KEY NOT SAVED") }
@@ -224,7 +217,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeaking:
             val assistantAction = ChatLine("JARVIS", action)
             messages.add(userAction); messages.add(assistantAction)
             historyStore.save(userAction); historyStore.save(assistantAction)
-            message = ""; status = action; speak(action); activeSpeechText = action
+            message = ""; status = action; speak(action)
             return
         }
         message = ""
@@ -284,7 +277,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeaking:
             val assistantLine = ChatLine("JARVIS", answer)
             messages.add(assistantLine)
             historyStore.save(assistantLine)
-            if (!answer.startsWith("ERROR:")) { speak(answer); activeSpeechText = answer }
+            if (!answer.startsWith("ERROR:")) speak(answer)
             status = when {
                 answer.startsWith("ERROR:") -> "CHECK API SETTINGS"
                 generatedResult?.isFailure == true -> "ANSWER READY • IMAGE GENERATION FAILED"
@@ -360,7 +353,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeaking:
                             imageResults = imageResults, imageSearchLabel = imageSearchLabel,
                             webResults = webResults, webSearchFeedback = webSearchFeedback,
                             generatedImageBytes = generatedImageBytes, imageFeedback = imageFeedback,
-                            onSpeak = { toggleSpeech(it) }, speakingText = activeSpeechText,
+                            onSpeak = { toggleSpeech(it) },
                             onLens = { ocrLauncher.launch(Intent(context, CameraOcrActivity::class.java)) },
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
                             onCalendar = {
@@ -599,9 +592,10 @@ private fun HomeScreen(
     imageResults: List<ImageSearchResult>, imageSearchLabel: String,
     webResults: List<WebSearchResult>, webSearchFeedback: String,
     generatedImageBytes: ByteArray?, imageFeedback: String,
-    onSpeak: (String) -> Unit, speakingText: String?,
+    onSpeak: (String) -> Unit,
     onLens: () -> Unit, onYouTube: () -> Unit, onCalendar: () -> Unit
 ) {
+    val context = LocalContext.current
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -683,11 +677,7 @@ private fun HomeScreen(
                         Text(line.text, color = WhiteBlue, fontSize = 12.sp, modifier = Modifier.weight(1f))
                         if (line.who == "JARVIS") {
                             IconButton(onClick = { onSpeak(line.text) }, modifier = Modifier.size(34.dp)) {
-                                Icon(
-                                    if (speakingText == line.text) Icons.Default.Stop else Icons.Default.VolumeUp,
-                                    contentDescription = if (speakingText == line.text) "Stop speaking" else "Speak answer",
-                                    tint = Cyan
-                                )
+                                Icon(Icons.Default.VolumeUp, contentDescription = "Speak answer or stop current speech", tint = Cyan)
                             }
                         }
                     }
