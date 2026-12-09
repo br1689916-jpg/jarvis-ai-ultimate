@@ -26,11 +26,17 @@ object ImageSearch {
         val count = limit.coerceIn(1, 20)
         // Search the wider image web first so named vehicle models and product variants
         // are not limited to openly licensed archive collections.
-        val bing = runCatching { searchBingImages(clean, count) }.getOrDefault(emptyList())
-        val duckDuckGo = runCatching { searchDuckDuckGoImages(clean, count) }.getOrDefault(emptyList())
-        val openverse = runCatching { searchOpenverse(clean, count) }.getOrDefault(emptyList())
-        val commons = runCatching { searchCommons(clean, count) }.getOrDefault(emptyList())
-        return (bing + duckDuckGo + openverse + commons).distinctBy { it.imageUrl }.take(count)
+        // Exact named models can be absent from open-license catalogs. Try the exact
+        // phrase first, then common image-search variants without losing the model name.
+        val queries = linkedSetOf(clean, "$clean official photos", "$clean motorcycle images")
+        val collected = mutableListOf<ImageSearchResult>()
+        queries.forEach { q ->
+            if (collected.size < count) collected.addAll(runCatching { searchBingImages(q, count) }.getOrDefault(emptyList()))
+            if (collected.size < count) collected.addAll(runCatching { searchDuckDuckGoImages(q, count) }.getOrDefault(emptyList()))
+        }
+        if (collected.size < count) collected.addAll(runCatching { searchOpenverse(clean, count) }.getOrDefault(emptyList()))
+        if (collected.size < count) collected.addAll(runCatching { searchCommons(clean, count) }.getOrDefault(emptyList()))
+        return collected.distinctBy { it.imageUrl }.take(count)
     }
 
     // Bing Images is an additional public image-search fallback. This helps find
