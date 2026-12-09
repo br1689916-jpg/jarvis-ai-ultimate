@@ -48,10 +48,46 @@ class CameraOcrActivity : ComponentActivity() {
             val latinTask = latinRecognizer.process(image)
             val devanagariTask = devanagariRecognizer.process(image)
             Tasks.whenAllComplete(latinTask, devanagariTask).addOnSuccessListener { completed ->
-                val recognized = completed.mapNotNull { task ->
-                    if (task.isSuccessful) (task.result as? Text)?.text?.trim()?.takeIf { it.isNotBlank() } else null
-                }.distinct()
-                recognizedText = recognized.joinToString("\n\n")
+                val latinText = if (latinTask.isSuccessful) latinTask.result else null
+                val devanagariText = if (devanagariTask.isSuccessful) devanagariTask.result else null
+                data class OcrLine(val top: Int, val left: Int, val text: String)
+                val orderedLines = mutableListOf<OcrLine>()
+
+                // The Latin recognizer is used for English/Latin-script lines only.
+                latinText?.textBlocks?.forEach { block ->
+                    block.lines.forEach { line ->
+                        val value = line.text.trim()
+                        if (value.isNotBlank()) {
+                            orderedLines.add(OcrLine(line.boundingBox?.top ?: block.boundingBox?.top ?: 0,
+                                line.boundingBox?.left ?: block.boundingBox?.left ?: 0, value))
+                        }
+                    }
+                }
+
+                // The Devanagari recognizer can return noisy Latin fragments on English pages.
+                // Keep only lines that actually contain Hindi/Devanagari characters.
+                val devanagariPattern = Regex("[\\u0900-\\u097F]")
+                devanagariText?.textBlocks?.forEach { block ->
+                    block.lines.forEach { line ->
+                        val value = line.text.trim()
+                        if (value.isNotBlank() && devanagariPattern.containsMatchIn(value)) {
+                            orderedLines.add(OcrLine(line.boundingBox?.top ?: block.boundingBox?.top ?: 0,
+                                line.boundingBox?.left ?: block.boundingBox?.left ?: 0, value))
+                        }
+                    }
+                }
+
+                val seenLines = mutableSetOf<String>()
+                recognizedText = orderedLines.sortedWith(compareBy<OcrLine> { it.top }.thenBy { it.left })
+                    .mapNotNull { line ->
+                        val normalized = line.text.replace(Regex("\\s+"), " ").trim()
+                        val key = normalized.lowercase()
+                        if (key.isBlank() || !seenLines.add(key)) null else normalized
+                    }.joinToString("\n")
+                    .ifBlank {
+                        listOfNotNull(latinText?.text?.trim(), devanagariText?.text?.trim())
+                            .firstOrNull { !it.isNullOrBlank() }.orEmpty()
+                    }
                 resultView.text = if (recognizedText.isBlank()) {
                     "No readable text found. Try a clearer, well-lit photo."
                 } else recognizedText
