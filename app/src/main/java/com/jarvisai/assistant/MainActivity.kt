@@ -24,6 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -43,7 +44,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -392,6 +399,38 @@ private fun GeneratedImageCard(imageBytes: ByteArray) {
     }
 }
 
+@Composable
+private fun AnswerBody(text: String, onOpenLink: (String) -> Unit) {
+    val annotated = remember(text) {
+        buildAnnotatedString {
+            val pattern = Regex("""https?://[^\\s<>"']+""")
+            var cursor = 0
+            pattern.findAll(text).forEach { match ->
+                append(text.substring(cursor, match.range.first))
+                val raw = match.value
+                val url = raw.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}')
+                val trailing = raw.substring(url.length)
+                if (url.isNotBlank()) {
+                    pushStringAnnotation(tag = "URL", annotation = url)
+                    withStyle(SpanStyle(color = Cyan, textDecoration = TextDecoration.Underline)) { append(url) }
+                    pop()
+                }
+                append(trailing)
+                cursor = match.range.last + 1
+            }
+            append(text.substring(cursor))
+        }
+    }
+    ClickableText(
+        text = annotated,
+        style = TextStyle(color = WhiteBlue, fontSize = 12.sp),
+        onClick = { offset ->
+            annotated.getStringAnnotations(tag = "URL", start = offset, end = offset)
+                .firstOrNull()?.let { onOpenLink(it.item) }
+        }
+    )
+}
+
 private fun openExternalLink(context: android.content.Context, rawUrl: String) {
     val parsed = runCatching { Uri.parse(rawUrl.trim()) }.getOrNull() ?: return
     if (parsed.scheme !in setOf("https", "http") || parsed.host.isNullOrBlank()) return
@@ -510,7 +549,7 @@ private fun extractImageQuery(prompt: String): String? {
         "show", "me", "give", "send", "find", "search", "display", "image", "images",
         "photo", "photos", "picture", "pictures", "pic", "of", "the", "a", "an",
         "please", "dikhao", "dikha", "dikha dena", "do", "bhejo", "bhej", "bhejdo", "dena", "de", "batao", "mujhe", "ki", "ka",
-        "ke", "k", "tasveer", "tasveerein", "फोटो", "तस्वीर", "तस्वीरें", "चित्र",
+        "ke", "k", "ka", "ki", "hai", "bhejo", "bhejdo", "tasveer", "tasveerein", "फोटो", "तस्वीर", "तस्वीरें", "चित्र",
         "दिखाओ", "दिखा", "दो", "भेजो", "मुझे", "की", "का", "के"
     )
     val query = prompt.trim()
@@ -674,7 +713,9 @@ private fun HomeScreen(
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text(line.who, color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.Top) {
-                        Text(line.text, color = WhiteBlue, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Box(Modifier.weight(1f)) {
+                            AnswerBody(line.text) { openExternalLink(context, it) }
+                        }
                         if (line.who == "JARVIS") {
                             IconButton(onClick = { onSpeak(line.text) }, modifier = Modifier.size(34.dp)) {
                                 Icon(Icons.Default.VolumeUp, contentDescription = "Speak answer or stop current speech", tint = Cyan)
