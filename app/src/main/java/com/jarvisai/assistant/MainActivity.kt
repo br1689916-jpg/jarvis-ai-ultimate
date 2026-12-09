@@ -172,7 +172,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     val ocrLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val recognized = result.data?.getStringExtra(CameraOcrActivity.EXTRA_RECOGNIZED_TEXT)
         if (!recognized.isNullOrBlank()) {
-            message = "Please answer every question below using only the supplied textbook text. Keep the original numbering and give clear, exam-ready answers. If the text does not contain an answer, say so.\\n\\n$recognized"
+            message = "Please answer every question below using only the supplied textbook text. Keep the original numbering and give clear, exam-ready answers. If the text does not contain an answer, say so.\n\n$recognized"
             status = "TEXT READY • TAP SEND TO ASK JARVIS"
         }
     }
