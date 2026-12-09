@@ -494,7 +494,7 @@ private fun extractImageQuery(prompt: String): String? {
     val ignored = setOf(
         "show", "me", "give", "send", "find", "search", "display", "image", "images",
         "photo", "photos", "picture", "pictures", "pic", "of", "the", "a", "an",
-        "please", "dikhao", "dikha", "do", "bhejo", "batao", "mujhe", "ki", "ka",
+        "please", "dikhao", "dikha", "dikha dena", "do", "bhejo", "bhej", "bhejdo", "dena", "de", "batao", "mujhe", "ki", "ka",
         "ke", "k", "tasveer", "tasveerein", "फोटो", "तस्वीर", "तस्वीरें", "चित्र",
         "दिखाओ", "दिखा", "दो", "भेजो", "मुझे", "की", "का", "के"
     )
