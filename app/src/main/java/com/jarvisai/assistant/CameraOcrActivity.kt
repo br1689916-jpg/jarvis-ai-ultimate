@@ -1,6 +1,12 @@
 package com.jarvisai.assistant
 
 import android.app.Activity
+import android.app.AlertDialog
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -106,6 +112,7 @@ class CameraOcrActivity : ComponentActivity() {
                     "No readable text found. Try a clearer, well-lit photo."
                 } else recognizedText
                 askJarvisButton.isEnabled = recognizedText.isNotBlank()
+                if (recognizedText.isNotBlank()) saveLensHistory(recognizedText)
             }.addOnFailureListener {
                 resultView.text = "Could not read this image. Please try again."
             }
@@ -130,6 +137,10 @@ class CameraOcrActivity : ComponentActivity() {
         val button = Button(this).apply {
             text = "TAKE PHOTO & READ TEXT"
             setOnClickListener { capturePhoto() }
+        }
+        val history = Button(this).apply {
+            text = "LENS HISTORY"
+            setOnClickListener { showLensHistory() }
         }
         val copy = Button(this).apply {
             text = "COPY RECOGNIZED TEXT"
@@ -159,10 +170,49 @@ class CameraOcrActivity : ComponentActivity() {
         val scroll = ScrollView(this).apply { addView(resultView) }
         root.addView(title)
         root.addView(button)
+        root.addView(history)
         root.addView(copy)
         root.addView(askJarvisButton)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+    }
+
+    private fun saveLensHistory(text: String) {
+        val prefs = getSharedPreferences("jarvis_lens_history", MODE_PRIVATE)
+        val old = runCatching { JSONArray(prefs.getString("items", "[]")) }.getOrDefault(JSONArray())
+        val updated = JSONArray()
+        updated.put(JSONObject().put("text", text).put("time", System.currentTimeMillis()))
+        for (i in 0 until minOf(old.length(), 39)) {
+            val item = old.optJSONObject(i) ?: continue
+            if (item.optString("text") != text) updated.put(item)
+        }
+        prefs.edit().putString("items", updated.toString()).apply()
+    }
+
+    private fun showLensHistory() {
+        val prefs = getSharedPreferences("jarvis_lens_history", MODE_PRIVATE)
+        val items = runCatching { JSONArray(prefs.getString("items", "[]")) }.getOrDefault(JSONArray())
+        if (items.length() == 0) {
+            AlertDialog.Builder(this).setTitle("Lens History")
+                .setMessage("Abhi koi purana Lens scan saved nahi hai.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val labels = Array(items.length()) { index ->
+            val item = items.optJSONObject(index) ?: JSONObject()
+            val time = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+                .format(Date(item.optLong("time")))
+            val preview = item.optString("text").replace(Regex("\\s+"), " ").take(85)
+            "$time\n$preview"
+        }
+        AlertDialog.Builder(this).setTitle("Lens History • Purane scans")
+            .setItems(labels) { _, which ->
+                val item = items.optJSONObject(which)
+                recognizedText = item?.optString("text").orEmpty()
+                resultView.text = recognizedText
+                askJarvisButton.isEnabled = recognizedText.isNotBlank()
+            }
+            .setNegativeButton("Close", null).show()
     }
 
     private fun capturePhoto() {
