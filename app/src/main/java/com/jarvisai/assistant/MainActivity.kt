@@ -78,6 +78,7 @@ private val Line = Color(0xFF12364B)
 
 class MainActivity : ComponentActivity() {
     private lateinit var tts: TextToSpeech
+    private var speechActive by androidx.compose.runtime.mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,15 +91,23 @@ class MainActivity : ComponentActivity() {
                 tts.setSpeechRate(voiceSettings.get("speech_rate", "0.92").toFloatOrNull()?.coerceIn(0.5f, 1.5f) ?: 0.92f)
             }
         }
+        tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) { runOnUiThread { speechActive = true } }
+            override fun onDone(utteranceId: String?) { runOnUiThread { speechActive = false } }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) { runOnUiThread { speechActive = false } }
+            override fun onError(utteranceId: String?, errorCode: Int) { runOnUiThread { speechActive = false } }
+        })
         val store = SecureStore(this)
         setContent {
             LoginGate(store) {
-                JarvisApp(store = store, speak = { text ->
+                JarvisApp(store = store, speechActive = speechActive, speak = { text ->
+                    speechActive = true
                     tts.setLanguage(Locale.forLanguageTag(store.get("speech_language", "hi-IN")))
                     tts.setPitch(store.get("speech_pitch", "0.82").toFloatOrNull()?.coerceIn(0.65f, 1.25f) ?: 0.82f)
                     tts.setSpeechRate(store.get("speech_rate", "0.92").toFloatOrNull()?.coerceIn(0.5f, 1.5f) ?: 0.92f)
                     tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
-                }, stopSpeaking = { tts.stop() }, isSpeaking = { tts.isSpeaking })
+                }, stopSpeaking = { tts.stop(); speechActive = false }, isSpeaking = { speechActive || tts.isSpeaking })
             }
         }
     }
@@ -110,7 +119,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeaking: () -> Unit, isSpeaking: () -> Boolean) {
+private fun JarvisApp(store: SecureStore, speechActive: Boolean, speak: (String) -> Unit, stopSpeaking: () -> Unit, isSpeaking: () -> Boolean) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var provider by remember { mutableStateOf(store.get("provider", "Gemini")) }
@@ -363,6 +372,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeaking:
                             imageResults = imageResults, imageSearchLabel = imageSearchLabel,
                             webResults = webResults, webSearchFeedback = webSearchFeedback,
                             generatedImageBytes = generatedImageBytes, imageFeedback = imageFeedback,
+                            speechActive = speechActive,
                             onSpeak = { toggleSpeech(it) },
                             onLens = { ocrLauncher.launch(Intent(context, CameraOcrActivity::class.java)) },
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
@@ -428,7 +438,7 @@ private fun AnswerBody(text: String, onOpenLink: (String) -> Unit) {
         text = annotated,
         style = TextStyle(color = WhiteBlue, fontSize = 12.sp),
         onClick = { offset ->
-            annotated.getStringAnnotations(tag = "URL", start = offset, end = offset)
+            annotated.getStringAnnotations(tag = "URL", start = offset, end = offset + 1)
                 .firstOrNull()?.let { onOpenLink(it.item) }
         }
     )
