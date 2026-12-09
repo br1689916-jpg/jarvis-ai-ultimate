@@ -556,6 +556,8 @@ private fun SettingsScreen(
 private fun SettingsPanel(
     provider: String, setProvider: (String) -> Unit,
     apiKey: String, setApiKey: (String) -> Unit,
+    geminiKey: String, setGeminiKey: (String) -> Unit,
+    braveKey: String, setBraveKey: (String) -> Unit,
     model: String, setModel: (String) -> Unit,
     endpoint: String, setEndpoint: (String) -> Unit,
     testResult: String, onTest: () -> Unit, busy: Boolean
