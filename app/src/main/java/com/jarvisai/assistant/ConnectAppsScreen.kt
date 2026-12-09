@@ -207,7 +207,7 @@ fun ConnectAppsScreen(onOpenApp: (String) -> Unit) {
                 Text("SECURITY & CONNECTION STATUS", color = Color(0xFFEAF8FF), fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
             Text("Installed apps: ${installed.size} / ${connectableApps.size}", color = Color(0xFF00E6B0), fontSize = 12.sp)
-            Text("Important: is build me app shortcuts aur guided setup available hain. Actual account OAuth connect abhi active nahi hai: backend OAuth routes, provider credentials, redirect URLs aur encrypted token storage configure/verify karna baaki hai.", color = Color(0xFFFFC46B), fontSize = 11.sp)
+            Text("Instagram aur YouTube ke liye OAuth connect buttons upar diye gaye hain. Pehle Cloudflare Worker deploy karein aur provider credentials + redirect URLs configure karein; uske baad official sign-in se account connect hoga.", color = Color(0xFFFFC46B), fontSize = 11.sp)
             Text("Kisi bhi app ka password, OTP, API key ya access token JARVIS chat me mat bhejo. Sirf official authorization screen use karo.", color = Color(0xFF91AEC3), fontSize = 11.sp)
         }
 
