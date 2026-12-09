@@ -24,10 +24,52 @@ object ImageSearch {
         val clean = query.trim().take(120)
         require(clean.isNotBlank()) { "Please provide an image search term." }
         val count = limit.coerceIn(1, 20)
+        // Search the wider image web first so named vehicle models and product variants
+        // are not limited to openly licensed archive collections.
+        val duckDuckGo = runCatching { searchDuckDuckGoImages(clean, count) }.getOrDefault(emptyList())
         val openverse = runCatching { searchOpenverse(clean, count) }.getOrDefault(emptyList())
-        if (openverse.size >= minOf(4, count)) return openverse
         val commons = runCatching { searchCommons(clean, count) }.getOrDefault(emptyList())
-        return (openverse + commons).distinctBy { it.imageUrl }.take(count)
+        return (duckDuckGo + openverse + commons).distinctBy { it.imageUrl }.take(count)
+    }
+
+    private fun searchDuckDuckGoImages(query: String, limit: Int): List<ImageSearchResult> {
+        val landingUrl = "https://duckduckgo.com/".toHttpUrl().newBuilder()
+            .addQueryParameter("q", query)
+            .addQueryParameter("iax", "images")
+            .addQueryParameter("ia", "images")
+            .build()
+        val landingRequest = Request.Builder().url(landingUrl)
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")
+            .header("Accept", "text/html").get().build()
+        val token = client.newCall(landingRequest).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("Image search page HTTP ${response.code}")
+            val html = response.body?.string().orEmpty()
+            Regex("""vqd=['"]([^'"]+)['"]""").find(html)?.groupValues?.getOrNull(1)
+                ?: Regex("""vqd=([0-9-]+)""").find(html)?.groupValues?.getOrNull(1)
+                ?: throw IllegalStateException("Image search token unavailable")
+        }
+        val apiUrl = "https://duckduckgo.com/i.js".toHttpUrl().newBuilder()
+            .addQueryParameter("l", "us-en").addQueryParameter("o", "json")
+            .addQueryParameter("q", query).addQueryParameter("vqd", token)
+            .addQueryParameter("f", ",,,,,").addQueryParameter("p", "1").build()
+        val apiRequest = Request.Builder().url(apiUrl)
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")
+            .header("Referer", landingUrl.toString()).header("Accept", "application/json").get().build()
+        client.newCall(apiRequest).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("Image results HTTP ${response.code}")
+            val results = JSONObject(response.body?.string().orEmpty()).optJSONArray("results") ?: return emptyList()
+            return (0 until results.length()).mapNotNull { index ->
+                val item = results.optJSONObject(index) ?: return@mapNotNull null
+                val image = item.optString("image").ifBlank { item.optString("thumbnail") }
+                val page = item.optString("url")
+                if (!image.startsWith("https://") || !page.startsWith("https://")) return@mapNotNull null
+                ImageSearchResult(
+                    title = item.optString("title").ifBlank { query }.take(120),
+                    imageUrl = image, pageUrl = page,
+                    license = "Web image • check original source terms"
+                )
+            }.distinctBy { it.imageUrl }.take(limit.coerceIn(1, 20))
+        }
     }
 
     private fun searchOpenverse(query: String, limit: Int): List<ImageSearchResult> {
