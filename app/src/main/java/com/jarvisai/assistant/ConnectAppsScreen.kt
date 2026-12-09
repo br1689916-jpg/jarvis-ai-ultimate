@@ -29,6 +29,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.URL
+import java.util.UUID
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -185,6 +195,8 @@ fun ConnectAppsScreen(onOpenApp: (String) -> Unit) {
         Text("CONNECT APPS", color = Color(0xFF12D9FF), fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("Yahan app kholne, official account setup guide dekhne aur connection ki requirements samajhne ke steps hain.", color = Color(0xFF91AEC3), fontSize = 12.sp)
 
+        SocialOAuthCard()
+
         Column(
             Modifier.fillMaxWidth().background(Color(0xFF061522), RoundedCornerShape(16.dp))
                 .border(1.dp, Color(0xFF12364B), RoundedCornerShape(16.dp)).padding(13.dp),
@@ -254,5 +266,80 @@ fun ConnectAppsScreen(onOpenApp: (String) -> Unit) {
             Text("1. Android Settings > Apps me app ki permissions check karo.\n2. JARVIS ko Accessibility tabhi do jab screen par buttons/scroll automate karne hain.\n3. JARVIS ke Connect Apps me listed app ka shortcut kholo.\n4. Account-level connection ke liye us app ka official OAuth/API chahiye; har app ke liye alag integration banani padti hai.\n5. Kuch apps external automation/API ko allow nahi karte.", color = Color(0xFFEAF8FF), fontSize = 11.sp)
             Text("Android ka universal 'connect every app/account' button nahi hota. Accessibility bhi app restrictions, security prompts aur user confirmation ko bypass nahi kar sakti.", color = Color(0xFFFFC46B), fontSize = 10.sp)
         }
+    }
+}
+
+
+@Composable
+private fun SocialOAuthCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val backend = "https://late-bonus-cae6jarvis-social-backend.br1689916.workers.dev"
+    val deviceId = remember {
+        val prefs = context.getSharedPreferences("jarvis_social", android.content.Context.MODE_PRIVATE)
+        prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
+            prefs.edit().putString("device_id", it).apply()
+        }
+    }
+    var instagramConnected by remember { mutableStateOf(false) }
+    var youtubeConnected by remember { mutableStateOf(false) }
+    var connectionMessage by remember { mutableStateOf("Tap refresh to check your account connections.") }
+    var loading by remember { mutableStateOf(false) }
+
+    fun refreshStatus() {
+        if (loading) return
+        loading = true
+        scope.launch {
+            try {
+                val raw = withContext(Dispatchers.IO) {
+                    URL("$backend/api/social/status?device_id=$deviceId").readText()
+                }
+                val data = JSONObject(raw)
+                instagramConnected = data.optJSONObject("instagram")?.optBoolean("connected") == true
+                youtubeConnected = data.optJSONObject("youtube")?.optBoolean("connected") == true
+                connectionMessage = "Connection status updated."
+            } catch (_: Exception) {
+                connectionMessage = "Could not reach JARVIS backend. Check internet and try again."
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun openAuthorization(provider: String) {
+        val uri = Uri.parse("$backend/oauth/$provider/start?device_id=$deviceId")
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+            .onFailure { connectionMessage = "Could not open the authorization page." }
+    }
+
+    LaunchedEffect(Unit) { refreshStatus() }
+
+    Column(
+        Modifier.fillMaxWidth().background(Color(0xFF061522), RoundedCornerShape(16.dp))
+            .border(1.dp, Color(0xFF12D9FF), RoundedCornerShape(16.dp)).padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Text("JARVIS ACCOUNT CONNECTIONS", color = Color(0xFF12D9FF), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Text("Accounts authorize through official Google and Instagram pages. Tokens stay on the Cloudflare backend; they are not stored in this APK.", color = Color(0xFF91AEC3), fontSize = 11.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Instagram", color = Color(0xFFEAF8FF), modifier = Modifier.weight(1f), fontSize = 12.sp)
+            Text(if (instagramConnected) "CONNECTED" else "NOT CONNECTED", color = if (instagramConnected) Color(0xFF00E6B0) else Color(0xFFFFC46B), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Button(onClick = { openAuthorization("instagram") }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (instagramConnected) "RECONNECT INSTAGRAM" else "CONNECT INSTAGRAM")
+        }
+        Divider(color = Color(0xFF12364B))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("YouTube / Google", color = Color(0xFFEAF8FF), modifier = Modifier.weight(1f), fontSize = 12.sp)
+            Text(if (youtubeConnected) "CONNECTED" else "NOT CONNECTED", color = if (youtubeConnected) Color(0xFF00E6B0) else Color(0xFFFFC46B), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Button(onClick = { openAuthorization("google") }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (youtubeConnected) "RECONNECT YOUTUBE" else "CONNECT YOUTUBE")
+        }
+        OutlinedButton(onClick = { refreshStatus() }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+            Text(if (loading) "CHECKING..." else "REFRESH CONNECTION STATUS")
+        }
+        Text(connectionMessage, color = Color(0xFF91AEC3), fontSize = 10.sp)
+        Text("YouTube channel access currently requests read-only permission. Instagram access depends on the Meta app permissions and review status.", color = Color(0xFFFFC46B), fontSize = 10.sp)
     }
 }
