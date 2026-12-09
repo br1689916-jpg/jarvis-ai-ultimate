@@ -2,3 +2,7 @@ name = "jarvis-social-backend"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 workers_dev = true
+
+[[kv_namespaces]]
+binding = "SOCIAL_TOKENS"
+id = "1dbdec5b2f2a4e069927c7c7cbbbf340"
