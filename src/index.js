@@ -21,7 +21,7 @@ async function exchangeGoogle(env, code) {
   const body = new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, redirect_uri: redirectUri("google"), grant_type: "authorization_code" });
   const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body });
   const data = await r.json(); if (!r.ok || !data.access_token) throw new Error("Google token exchange failed");
-  return data;
+  return { ...data, expiry_date: Date.now() + Number(data.expires_in || 3600) * 1000 };
 }
 async function exchangeInstagram(env, code) {
   const body = new URLSearchParams({ client_id: env.INSTAGRAM_APP_ID, client_secret: env.INSTAGRAM_APP_SECRET, grant_type: "authorization_code", redirect_uri: redirectUri("instagram"), code });
