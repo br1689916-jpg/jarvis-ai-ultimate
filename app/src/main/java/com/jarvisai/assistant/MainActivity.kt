@@ -169,6 +169,14 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var generatedImageBytes by remember { mutableStateOf<ByteArray?>(null) }
     var imageFeedback by remember { mutableStateOf("") }
 
+    val ocrLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val recognized = result.data?.getStringExtra(CameraOcrActivity.EXTRA_RECOGNIZED_TEXT)
+        if (!recognized.isNullOrBlank()) {
+            message = "Please answer every question below using only the supplied textbook text. Keep the original numbering and give clear, exam-ready answers. If the text does not contain an answer, say so.\\n\\n$recognized"
+            status = "TEXT READY • TAP SEND TO ASK JARVIS"
+        }
+    }
+
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) message = spoken
@@ -287,7 +295,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             }, busy
                         )
                         "Services" -> ServicesScreen(
-                            onLens = { context.startActivity(Intent(context, CameraOcrActivity::class.java)) },
+                            onLens = { ocrLauncher.launch(Intent(context, CameraOcrActivity::class.java)) },
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
                             onCalendar = {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)) }
@@ -318,7 +326,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             provider = provider, status = status, busy = busy, messages = messages,
                             imageResults = imageResults, imageSearchLabel = imageSearchLabel,
                             generatedImageBytes = generatedImageBytes, imageFeedback = imageFeedback,
-                            onLens = { context.startActivity(Intent(context, CameraOcrActivity::class.java)) },
+                            onLens = { ocrLauncher.launch(Intent(context, CameraOcrActivity::class.java)) },
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
                             onCalendar = {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)) }
