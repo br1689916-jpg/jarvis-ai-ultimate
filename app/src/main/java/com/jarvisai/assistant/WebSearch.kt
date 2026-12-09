@@ -25,9 +25,32 @@ object WebSearch {
     fun search(query: String, limit: Int = 7): List<WebSearchResult> {
         val clean = query.trim().take(180)
         require(clean.isNotBlank()) { "Please enter a search query." }
-        val ddg = runCatching { searchDuckDuckGo(clean, limit) }.getOrDefault(emptyList())
-        if (ddg.isNotEmpty()) return ddg
-        return searchBingRss(clean, limit)
+
+        // Ticket prices vary by cinema, date, show and seat. Search ticketing sources
+        // directly instead of relying on a broad general-web query alone.
+        val queries = if (isMovieTicketQuery(clean)) listOf(
+            "$clean site:seats.movie",
+            "$clean site:in.bookmyshow.com/cinemas",
+            "$clean movie ticket price showtimes"
+        ) else listOf(clean)
+
+        val results = queries.flatMap { q ->
+            runCatching { searchDuckDuckGo(q, limit) }.getOrDefault(emptyList())
+        }.distinctBy { it.url }.take((limit * 2).coerceIn(1, 14))
+
+        if (results.isNotEmpty()) return results
+        return queries.flatMap { q ->
+            runCatching { searchBingRss(q, limit) }.getOrDefault(emptyList())
+        }.distinctBy { it.url }.take((limit * 2).coerceIn(1, 14))
+    }
+
+    private fun isMovieTicketQuery(query: String): Boolean {
+        val p = query.lowercase()
+        val ticketWords = listOf("ticket", "tickets", "price", "fare", "booking", "showtime", "show time",
+            "टिकट", "कीमत", "दाम", "कितने का", "कितनी है", "कितना है")
+        val cinemaWords = listOf("movie", "film", "cinema", "cinepolis", "inox", "pvr", "theatre", "theater",
+            "mall", "मूवी", "फिल्म", "सिनेमा", "थिएटर")
+        return ticketWords.any { p.contains(it) } && cinemaWords.any { p.contains(it) }
     }
 
     private fun searchDuckDuckGo(query: String, limit: Int): List<WebSearchResult> {
