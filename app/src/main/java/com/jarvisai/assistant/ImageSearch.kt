@@ -26,10 +26,39 @@ object ImageSearch {
         val count = limit.coerceIn(1, 20)
         // Search the wider image web first so named vehicle models and product variants
         // are not limited to openly licensed archive collections.
+        val bing = runCatching { searchBingImages(clean, count) }.getOrDefault(emptyList())
         val duckDuckGo = runCatching { searchDuckDuckGoImages(clean, count) }.getOrDefault(emptyList())
         val openverse = runCatching { searchOpenverse(clean, count) }.getOrDefault(emptyList())
         val commons = runCatching { searchCommons(clean, count) }.getOrDefault(emptyList())
-        return (duckDuckGo + openverse + commons).distinctBy { it.imageUrl }.take(count)
+        return (bing + duckDuckGo + openverse + commons).distinctBy { it.imageUrl }.take(count)
+    }
+
+    // Bing Images is an additional public image-search fallback. This helps find
+    // exact commercial vehicle variants that may not exist in Commons/Openverse.
+    private fun searchBingImages(query: String, limit: Int): List<ImageSearchResult> {
+        val url = "https://www.bing.com/images/search".toHttpUrl().newBuilder()
+            .addQueryParameter("q", query)
+            .addQueryParameter("form", "HDRSC3")
+            .build()
+        val request = Request.Builder().url(url)
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")
+            .header("Accept", "text/html").get().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("Bing image search HTTP ${response.code}")
+            val doc = org.jsoup.Jsoup.parse(response.body?.string().orEmpty())
+            return doc.select("a.iusc").mapNotNull { node ->
+                val metadata = runCatching { JSONObject(node.attr("m")) }.getOrNull() ?: return@mapNotNull null
+                val image = metadata.optString("murl").ifBlank { metadata.optString("turl") }
+                val page = metadata.optString("purl")
+                if (!image.startsWith("https://") || !page.startsWith("https://")) return@mapNotNull null
+                ImageSearchResult(
+                    title = metadata.optString("t").ifBlank { query }.take(120),
+                    imageUrl = image,
+                    pageUrl = page,
+                    license = "Web image • check original source terms"
+                )
+            }.distinctBy { it.imageUrl }.take(limit.coerceIn(1, 20))
+        }
     }
 
     private fun searchDuckDuckGoImages(query: String, limit: Int): List<ImageSearchResult> {
