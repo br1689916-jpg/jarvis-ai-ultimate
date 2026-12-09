@@ -52,4 +52,40 @@ object GeminiImageGenerator {
             throw IllegalStateException("Gemini returned text but no image. Try saying: Generate an image of ...")
         }
     }
+    fun edit(apiKey: String, prompt: String, imageBytes: ByteArray, mimeType: String): ByteArray {
+        require(apiKey.isNotBlank()) { "Gemini API key is missing. Add it in Settings." }
+        require(mimeType in setOf("image/jpeg", "image/png", "image/webp")) { "Use a JPG, PNG or WEBP photo for AI editing." }
+        require(imageBytes.isNotEmpty() && imageBytes.size <= 8 * 1024 * 1024) { "Photo is empty or larger than 8 MB." }
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent"
+            .toHttpUrl().newBuilder().addQueryParameter("key", apiKey).build()
+        val parts = org.json.JSONArray()
+            .put(JSONObject().put("text", "Edit the supplied photo according to this instruction: $prompt. Preserve the main subject and realistic details unless the instruction requests otherwise. Return the edited image, not only a description."))
+            .put(JSONObject().put("inline_data", JSONObject()
+                .put("mime_type", mimeType)
+                .put("data", Base64.encodeToString(imageBytes, Base64.NO_WRAP))))
+        val requestJson = JSONObject()
+            .put("contents", org.json.JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            .put("generationConfig", JSONObject().put("responseModalities", org.json.JSONArray().put("TEXT").put("IMAGE")))
+        val request = Request.Builder().url(url).header("Content-Type", "application/json")
+            .post(requestJson.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val message = runCatching { JSONObject(body).optJSONObject("error")?.optString("message") }.getOrNull()
+                throw IllegalStateException(message?.takeIf { it.isNotBlank() } ?: "Gemini image edit failed: HTTP ${response.code}")
+            }
+            val candidates = JSONObject(body).optJSONArray("candidates")
+                ?: throw IllegalStateException("Gemini did not return an edited image.")
+            for (i in 0 until candidates.length()) {
+                val responseParts = candidates.optJSONObject(i)?.optJSONObject("content")?.optJSONArray("parts") ?: continue
+                for (j in 0 until responseParts.length()) {
+                    val inline = responseParts.optJSONObject(j)?.optJSONObject("inlineData") ?: continue
+                    val encoded = inline.optString("data")
+                    if (encoded.isNotBlank()) return Base64.decode(encoded, Base64.DEFAULT)
+                }
+            }
+            throw IllegalStateException("AI returned no edited image. Try a shorter edit instruction.")
+        }
+    }
+
 }
