@@ -131,17 +131,15 @@ OCR candidates (may contain mistakes; use the photo as the source of truth):
                 val key = secureStore.get("lens_api_key", "").ifBlank { if (provider == "Gemini") secureStore.get("gemini_api_key", secureStore.get("apiKey", "")) else secureStore.get("apiKey", "") }
                 val model = secureStore.get("model", if (provider == "Groq") "openai/gpt-oss-120b" else "gemini-3.8-flash")
                 val endpoint = secureStore.get("endpoint", "")
-                val answer = if (provider == "Groq") {
-                    try {
-                        AiEngine.analyzeGroqImage(key, compressAsDataUrl(uri), prompt)
-                    } catch (visionError: Exception) {
-                        if (latestText.isBlank()) throw visionError
+                val imageData = compressAsDataUrl(uri)
+                val answer = when (provider) {
+                    "Gemini" -> AiEngine.analyzeGeminiImage(key, model, imageData, prompt)
+                    "Groq" -> AiEngine.analyzeGroqImage(key, imageData, prompt)
+                    else -> {
+                        if (latestText.isBlank()) throw IllegalStateException("Select Gemini or Groq in Settings for photo-based Lens.")
                         AiEngine.chat(provider, key, model, endpoint, emptyList(),
-                            prompt + "\n\nThe photo-vision request failed. Answer from OCR only and clearly flag uncertain text.")
+                            prompt + "\n\nUse this OCR text carefully; correct obvious OCR mistakes and do not invent missing questions.")
                     }
-                } else {
-                    if (latestText.isBlank()) throw IllegalStateException("No readable text found. Try a sharper photo with the full page in good light.")
-                    AiEngine.chat(provider, key, model, endpoint, emptyList(), prompt)
                 }
                 latestAnswer = answer
                 saveHistory(latestText, answer)
