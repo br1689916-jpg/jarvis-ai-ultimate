@@ -128,14 +128,12 @@ Rules:
 OCR candidates (may contain mistakes; use the photo as the source of truth):
 """ + if (latestText.isBlank()) "[No reliable OCR text; inspect the photo carefully.]" else latestText
                 val provider = secureStore.get("provider", "Gemini")
-                // Prefer the selected provider's own key. The optional Lens key is only a fallback,
-                // so a Groq key accidentally saved in the Lens field cannot override the Gemini key.
-                val providerKey = if (provider == "Gemini") {
+                // Lens always reuses the selected provider's main API key.
+                val key = if (provider == "Gemini") {
                     secureStore.get("gemini_api_key", "").ifBlank { secureStore.get("apiKey", "") }
                 } else {
                     secureStore.get("apiKey", "")
                 }
-                val key = providerKey.ifBlank { secureStore.get("lens_api_key", "") }
                 val model = secureStore.get("model", if (provider == "Groq") "openai/gpt-oss-120b" else "gemini-3.8-flash")
                 val endpoint = secureStore.get("endpoint", "")
                 val imageData = compressAsDataUrl(uri)
