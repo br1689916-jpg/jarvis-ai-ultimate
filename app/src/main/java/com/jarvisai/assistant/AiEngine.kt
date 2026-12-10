@@ -84,6 +84,32 @@ object AiEngine {
         }
     }
 
+
+    /** Free-text web retrieval through a user-supplied Brave Search API key. */
+    fun searchBrave(key: String, query: String): String {
+        require(key.isNotBlank()) { "Brave Search API key is not configured." }
+        val url = "https://api.search.brave.com/res/v1/web/search".toHttpUrlOrNull()!!
+            .newBuilder().addQueryParameter("q", query.take(400))
+            .addQueryParameter("count", "6").addQueryParameter("safesearch", "moderate").build()
+        val request = Request.Builder().url(url)
+            .header("X-Subscription-Token", key)
+            .header("Accept", "application/json").get().build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException("Web search failed (HTTP ${response.code}).")
+            val results = JSONObject(raw).optJSONObject("web")?.optJSONArray("results")
+                ?: return "No web search results were returned."
+            val items = (0 until minOf(results.length(), 6)).mapNotNull { i ->
+                val item = results.optJSONObject(i) ?: return@mapNotNull null
+                val title = item.optString("title").take(180)
+                val description = item.optString("description").take(500)
+                val link = item.optString("url").take(500)
+                if (title.isBlank() || link.isBlank()) null else "- $title\n  $description\n  Source: $link"
+            }
+            return if (items.isEmpty()) "No useful web search results were found." else items.joinToString("\n")
+        }
+    }
+
     private fun providerError(code: Int, raw: String): String {
         val detail = runCatching { JSONObject(raw).optJSONObject("error")?.optString("message").orEmpty() }
             .getOrDefault("").take(220)
@@ -168,14 +194,32 @@ object AiEngine {
 
         val request = builder.url(url).header("Accept", "application/json")
             .post(body.toString().toRequestBody(jsonType)).build()
-        client.newCall(request).execute().use { response ->
-            val raw = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw IllegalStateException(when (response.code) {
+        var response = client.newCall(request).execute()
+        // Google Search grounding can be unavailable on a Gemini API project's free tier.
+        // Retry plain Gemini chat in that case so ordinary conversations still work.
+        if (provider == "Gemini" && response.code == 429) {
+            val errorBody = response.body?.string().orEmpty()
+            val lower = errorBody.lowercase()
+            val groundingLimit = listOf("grounding", "google search", "free tier", "billing").any { lower.contains(it) }
+            if (groundingLimit) {
+                response.close()
+                val fallbackBody = JSONObject(body.toString()).apply { remove("tools") }
+                val fallbackRequest = request.newBuilder()
+                    .post(fallbackBody.toString().toRequestBody(jsonType)).build()
+                response = client.newCall(fallbackRequest).execute()
+            } else {
+                response.close()
+                throw IllegalStateException("Gemini rate limit reached. Wait and retry.")
+            }
+        }
+        response.use { result ->
+            val raw = result.body?.string().orEmpty()
+            if (!result.isSuccessful) {
+                throw IllegalStateException(when (result.code) {
                     401, 403 -> "Authentication failed. Check API key and provider permissions."
                     429 -> "Provider rate limit reached. Wait and retry."
                     in 500..599 -> "AI provider is temporarily unavailable."
-                    else -> "AI provider returned HTTP ${response.code}."
+                    else -> "AI provider returned HTTP ${result.code}."
                 })
             }
             val obj = JSONObject(raw)
