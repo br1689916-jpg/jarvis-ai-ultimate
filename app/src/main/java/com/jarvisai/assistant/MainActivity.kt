@@ -647,14 +647,8 @@ private fun SettingsPanel(
         } else {
             OutlinedTextField(value = apiKey, onValueChange = setApiKey, modifier = Modifier.fillMaxWidth(), label = { Text("$provider API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
         }
-        Text("FEATURE-SPECIFIC API KEYS", color = Cyan, fontWeight = FontWeight.Bold)
-        OutlinedTextField(value = lensKey, onValueChange = setLensKey, modifier = Modifier.fillMaxWidth(), label = { Text("Lens / Photo Understanding API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-        OutlinedTextField(value = imageGenKey, onValueChange = setImageGenKey, modifier = Modifier.fillMaxWidth(), label = { Text("Image Generation API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-        OutlinedTextField(value = imageEditKey, onValueChange = setImageEditKey, modifier = Modifier.fillMaxWidth(), label = { Text("Image Editing API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-        OutlinedTextField(value = videoGenKey, onValueChange = setVideoGenKey, modifier = Modifier.fillMaxWidth(), label = { Text("Video Generation API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-        OutlinedTextField(value = videoEditKey, onValueChange = setVideoEditKey, modifier = Modifier.fillMaxWidth(), label = { Text("Video Editing API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-        OutlinedTextField(value = braveKey, onValueChange = setBraveKey, modifier = Modifier.fillMaxWidth(), label = { Text("Brave Web + Image Search API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-        Text("Each key is saved separately with encrypted local storage. A key field alone does not activate a provider; the matching API integration is also required.", color = Muted, fontSize = 10.sp)
+        Text("ONE API KEY PER PROVIDER", color = Cyan, fontWeight = FontWeight.Bold)
+        Text("JARVIS uses only the API key saved for the selected provider: Gemini, Groq or OpenRouter. Lens uses the selected provider key too. No separate Lens, image, video or Brave API key is required here. A feature still needs its provider integration and model support to work.", color = Muted, fontSize = 11.sp)
         var modelMenuExpanded by remember { mutableStateOf(false) }
         Text("AVAILABLE MODEL PRESETS", color = Cyan, fontWeight = FontWeight.Bold)
         Box {
