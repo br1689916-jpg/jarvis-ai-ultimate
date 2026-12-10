@@ -240,7 +240,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         status = "JARVIS THINKING..."
         scope.launch {
             val answer = withContext(Dispatchers.IO) {
-                val needsLiveInfo = Regex("(?i)\\b(today|now|latest|current|price|fare|ticket|fine|penalty|rule|time limit|metro|bus|train|movie|cinema|weather|news|schedule|timing|near me|patna|पटना|मेट्रो|टिकट|जुर्माना|किराया|समय सीमा)\\b").containsMatchIn(prompt)
+                val needsLiveInfo = Regex("(?i)\\b(today|now|latest|current|price|fare|ticket|fine|penalty|rule|time limit|metro|bus|train|movie|cinema|weather|news|schedule|timing|near me|patna)\\b").containsMatchIn(prompt) ||
+                    listOf("पटना", "मेट्रो", "टिकट", "जुर्माना", "किराया", "समय सीमा").any { prompt.contains(it) }
                 val webContext = if (needsLiveInfo && braveKey.isNotBlank()) {
                     runCatching { AiEngine.searchBrave(braveKey, prompt) }.getOrElse { "WEB SEARCH UNAVAILABLE: ${it.message ?: "unknown error"}" }
                 } else ""
