@@ -190,7 +190,10 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         val asksForLens = listOf(
             "lens", "book question", "solve this page", "question from book",
             "photo ka answer", "page ka answer", "is page ke answer", "is page ka answer",
-            "is question ka answer", "question solve karo", "homework solve", "worksheet solve"
+            "is question ka answer", "question solve karo", "homework solve", "worksheet solve",
+            "solve this", "solve these", "answer these questions", "answer the following",
+            "book page", "exercise answers", "textbook question", "question paper",
+            "page solve", "maths question", "english question", "photo of question"
         ).any { normalizedPrompt.contains(it) }
         if (asksForLens) {
             context.startActivity(Intent(context, CameraOcrActivity::class.java))
@@ -200,16 +203,15 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             historyStore.save(userAction); historyStore.save(assistantAction)
             message = ""; return
         }
-        val asksForImage = listOf(
-            "image of", "photo of", "picture of", "image bhejo", "photo bhejo",
-            "picture bhejo", "image dikhao", "photo dikhao", "tasveer dikhao",
-            "tasveer bhejo", "ki photo", "ka photo", "ki image", "ka image",
-            "ki tasveer", "ka tasveer", "show image", "show me image",
-            "show photo", "send image", "send photo", "bike image", "car image"
-        ).any { normalizedPrompt.contains(it) }
+        val hasImageWord = Regex("(?i)\\b(image|images|photo|photos|picture|pictures|tasveer)\\b").containsMatchIn(prompt)
+        val hasImageAction = Regex("(?i)\\b(show|send|find|search|give|bhejo|dikhao|dikha|chahiye|mujhe|please)\\b").containsMatchIn(prompt)
+        val hasImagePhrase = Regex("(?i)\\b(image|photo|picture)\\s+(of|for)\\b|\\b(bike|car|person|place|building|animal)\\s+(image|photo|picture)\\b").containsMatchIn(prompt)
+        val asksForImage = hasImageWord && (hasImageAction || hasImagePhrase)
         if (asksForImage) {
-            val query = prompt.replace(Regex("(?i)\\b(show me|show|send me|send|please|image|photo|picture|tasveer|dikhao|bhejo)\\b"), " ")
-                .replace(Regex("\\s+"), " ").trim().ifBlank { prompt }
+            val query = prompt.replace(
+                Regex("(?i)\\b(show|send|find|search|give|me|mujhe|please|bhejo|dikhao|dikha|chahiye|image|images|photo|photos|picture|pictures|tasveer|of|for|the|a|an|ki|ka|ke)\\b"),
+                " "
+            ).replace(Regex("\\s+"), " ").trim().ifBlank { prompt }
             context.startActivity(Intent(context, ImageSearchActivity::class.java).putExtra(ImageSearchActivity.EXTRA_QUERY, query))
             val userAction = ChatLine("YOU", prompt)
             val assistantAction = ChatLine("JARVIS", "Image search khol raha hoon: $query")
