@@ -636,7 +636,7 @@ private fun SettingsPanel(
         Box {
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Provider: $provider") }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                listOf("Gemini", "OpenAI", "Claude", "Groq", "OpenRouter", "DeepSeek", "Custom OpenAI-compatible").forEach { option ->
+                listOf("Gemini", "Groq", "OpenRouter").forEach { option ->
                     DropdownMenuItem(text = { Text(option) }, onClick = { setProvider(option); setModel(defaultModel(option)); expanded = false })
                 }
             }
@@ -647,8 +647,17 @@ private fun SettingsPanel(
         } else {
             OutlinedTextField(value = apiKey, onValueChange = setApiKey, modifier = Modifier.fillMaxWidth(), label = { Text("$provider API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
         }
-        Text("ONE API KEY PER PROVIDER", color = Cyan, fontWeight = FontWeight.Bold)
-        Text("JARVIS uses only the API key saved for the selected provider: Gemini, Groq or OpenRouter. Lens uses the selected provider key too. No separate Lens, image, video or Brave API key is required here. A feature still needs its provider integration and model support to work.", color = Muted, fontSize = 11.sp)
+        Text("FEATURE-SPECIFIC API KEYS", color = Cyan, fontWeight = FontWeight.Bold)
+        val selectedProviderKey = if (provider == "Gemini") geminiKey else apiKey
+        val providerKeyHint = if (selectedProviderKey.isBlank()) "Add the selected $provider key above" else "Uses selected $provider provider key"
+        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Lens / Photo Understanding API Key") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Image Generation API Key") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Image Editing API Key") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Video Generation API Key") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Video Editing API Key") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Brave Web + Image Search API Key") }, readOnly = true, singleLine = true)
+        Text("All feature panels are retained. They reuse the selected Gemini, Groq or OpenRouter key; no fourth-party API key is requested. A feature still requires a working integration and model support.", color = Muted, fontSize = 10.sp)
+
         var modelMenuExpanded by remember { mutableStateOf(false) }
         Text("AVAILABLE MODEL PRESETS", color = Cyan, fontWeight = FontWeight.Bold)
         Box {
