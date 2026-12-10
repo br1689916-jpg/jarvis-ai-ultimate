@@ -127,14 +127,16 @@ Rules:
 - If a part is genuinely unreadable, identify that question and ask for a clearer photo instead of guessing.
 OCR candidates (may contain mistakes; use the photo as the source of truth):
 """ + if (latestText.isBlank()) "[No reliable OCR text; inspect the photo carefully.]" else latestText
-                val provider = secureStore.get("provider", "Gemini")
-                // Lens always reuses the selected provider's main API key.
-                val key = if (provider == "Gemini") {
-                    secureStore.get("gemini_api_key", "").ifBlank { secureStore.get("apiKey", "") }
-                } else {
-                    secureStore.get("apiKey", "")
+                val provider = secureStore.get("feature_provider", secureStore.get("provider", "Gemini"))
+                // Lens uses its independent Feature Provider key, falling back to the matching
+                // existing provider key for users upgrading from an older build.
+                val key = secureStore.get("feature_api_key", "").ifBlank {
+                    if (provider == "Gemini") secureStore.get("gemini_api_key", "").ifBlank { secureStore.get("apiKey", "") }
+                    else secureStore.get("apiKey", "")
                 }
-                val model = secureStore.get("model", if (provider == "Groq") "openai/gpt-oss-120b" else "gemini-3.8-flash")
+                val model = if (provider == secureStore.get("provider", "Gemini")) {
+                    secureStore.get("model", if (provider == "Groq") "openai/gpt-oss-120b" else "gemini-3.8-flash")
+                } else if (provider == "Groq") "openai/gpt-oss-120b" else "gemini-3.8-flash"
                 val endpoint = secureStore.get("endpoint", "")
                 val imageData = compressAsDataUrl(uri)
                 val answer = when (provider) {
