@@ -187,7 +187,11 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         val prompt = message.trim()
         if (prompt.isBlank() || busy) return
         val normalizedPrompt = prompt.lowercase(Locale.ROOT)
-        val asksForLens = listOf("lens", "book question", "solve this page", "question from book", "photo ka answer", "page ka answer").any { normalizedPrompt.contains(it) }
+        val asksForLens = listOf(
+            "lens", "book question", "solve this page", "question from book",
+            "photo ka answer", "page ka answer", "is page ke answer", "is page ka answer",
+            "is question ka answer", "question solve karo", "homework solve", "worksheet solve"
+        ).any { normalizedPrompt.contains(it) }
         if (asksForLens) {
             context.startActivity(Intent(context, CameraOcrActivity::class.java))
             val userAction = ChatLine("YOU", prompt)
@@ -196,9 +200,16 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             historyStore.save(userAction); historyStore.save(assistantAction)
             message = ""; return
         }
-        val asksForImage = listOf("image", "photo", "picture", "tasveer", "dikhao", "bhejo").any { normalizedPrompt.contains(it) }
+        val asksForImage = listOf(
+            "image of", "photo of", "picture of", "image bhejo", "photo bhejo",
+            "picture bhejo", "image dikhao", "photo dikhao", "tasveer dikhao",
+            "tasveer bhejo", "ki photo", "ka photo", "ki image", "ka image",
+            "ki tasveer", "ka tasveer", "show image", "show me image",
+            "show photo", "send image", "send photo", "bike image", "car image"
+        ).any { normalizedPrompt.contains(it) }
         if (asksForImage) {
-            val query = prompt.replace("image", " ").replace("photo", " ").replace("picture", " ").replace("dikhao", " ").replace("bhejo", " ").trim().ifBlank { prompt }
+            val query = prompt.replace(Regex("(?i)\\b(show me|show|send me|send|please|image|photo|picture|tasveer|dikhao|bhejo)\\b"), " ")
+                .replace(Regex("\\s+"), " ").trim().ifBlank { prompt }
             context.startActivity(Intent(context, ImageSearchActivity::class.java).putExtra(ImageSearchActivity.EXTRA_QUERY, query))
             val userAction = ChatLine("YOU", prompt)
             val assistantAction = ChatLine("JARVIS", "Image search khol raha hoon: $query")
@@ -712,7 +723,7 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
 }
 
 private fun defaultModel(provider: String): String = when (provider) {
-    "Gemini" -> "gemini-2.5-flash"
+    "Gemini" -> "gemini-3.8-flash"
     "OpenAI" -> "gpt-5.5"
     "Claude" -> "claude-sonnet-5"
     "Groq" -> "openai/gpt-oss-120b"
