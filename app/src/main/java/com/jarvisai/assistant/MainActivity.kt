@@ -113,7 +113,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         mutableStateOf(
             store.get("model", defaultModel(provider)).let {
                 when {
-                    provider == "Gemini" && it in setOf("gemini-2.0-flash", "gemini-2.0-flash-001") -> defaultModel(provider)
+                    provider == "Gemini" && it in setOf("gemini-2.0-flash", "gemini-2.0-flash-001", "gemini-2.5-flash") -> defaultModel(provider)
                     provider == "Groq" && it == "llama-3.3-70b-versatile" -> "openai/gpt-oss-120b"
                     else -> it
                 }
