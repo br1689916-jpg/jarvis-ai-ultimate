@@ -122,8 +122,11 @@ class ImageSearchActivity : Activity() {
             } catch (e: Exception) {
                 val message = e.message ?: "Could not search images."
                 runOnUiThread {
-                    status.text = message
-                    web.loadDataWithBaseURL(null, pageMessage(message), "text/html", "UTF-8", null)
+                    // Fall back to a public image-search page instead of leaving an error-only screen.
+                    status.text = "$message • Opening free Google Images results."
+                    web.settings.javaScriptEnabled = true
+                    web.loadUrl("https://www.google.com/search?tbm=isch&q=" +
+                        java.net.URLEncoder.encode(query, "UTF-8"))
                 }
             }
         }.start()
