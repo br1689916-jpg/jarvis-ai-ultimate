@@ -58,13 +58,11 @@ class ImageSearchActivity : Activity() {
 
         val key = SecureStore(this).get("brave_image_api_key", "")
         if (key.isBlank()) {
-            status.text = "Brave Image Search API key is missing. Open JARVIS Settings and save it."
-            val settings = Button(this).apply {
-                text = "OPEN JARVIS SETTINGS"
-                setOnClickListener { startActivity(android.content.Intent(this@ImageSearchActivity, MainActivity::class.java)) }
-            }
-            root.addView(settings, 1)
-            web.loadDataWithBaseURL(null, pageMessage("Add your Brave Image Search API key in Settings, then search again."), "text/html", "UTF-8", null)
+            status.text = "No Brave key saved • opening free Google Images results."
+            val imageUrl = "https://www.google.com/search?tbm=isch&q=" +
+                java.net.URLEncoder.encode(query, "UTF-8")
+            web.settings.javaScriptEnabled = true
+            web.loadUrl(imageUrl)
             return
         }
 
