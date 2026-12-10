@@ -203,13 +203,17 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             historyStore.save(userAction); historyStore.save(assistantAction)
             message = ""; return
         }
-        val hasImageWord = Regex("(?i)\\b(image|images|photo|photos|picture|pictures|tasveer)\\b").containsMatchIn(prompt)
-        val hasImageAction = Regex("(?i)\\b(show|send|find|search|give|bhejo|dikhao|dikha|chahiye|mujhe|please)\\b").containsMatchIn(prompt)
-        val hasImagePhrase = Regex("(?i)\\b(image|photo|picture)\\s+(of|for)\\b|\\b(bike|car|person|place|building|animal)\\s+(image|photo|picture)\\b").containsMatchIn(prompt)
+        val hasImageWord = Regex("(?i)\\b(image|images|photo|photos|picture|pictures|tasveer|tasveeron)\\b").containsMatchIn(prompt) ||
+            listOf("तस्वीर", "फोटो", "चित्र", "इमेज").any { prompt.contains(it) }
+        val hasImageAction = Regex("(?i)\\b(show|send|find|search|give|bhejo|bhej|dikhao|dikha|chahiye|mujhe|please|want|need|maang(?:o|na|iye)?|mang(?:o|na|iye)?)\\b").containsMatchIn(prompt) ||
+            listOf("भेजो", "दिखाओ", "मांगो", "माँगो", "चाहिए", "मांगना", "माँगना").any { prompt.contains(it) }
+        val hasImagePhrase = Regex("(?i)\\b(image|photo|picture)\\s+(of|for)\\b|\\b(bike|motorcycle|car|person|place|building|animal)\\s+(image|photo|picture)\\b|\\b(ka|ki|ke)\\s+(image|photo|picture)\\b").containsMatchIn(prompt) ||
+            Regex("(?i)\\b(image|photo|picture)\\s+(bhejo|bhej|dikhao|dikha|chahiye|maang|mang)\\b").containsMatchIn(prompt) ||
+            listOf("की फोटो", "का फोटो", "की तस्वीर", "का तस्वीर", "की इमेज", "का इमेज").any { prompt.contains(it) }
         val asksForImage = hasImageWord && (hasImageAction || hasImagePhrase)
         if (asksForImage) {
             val query = prompt.replace(
-                Regex("(?i)\\b(show|send|find|search|give|me|mujhe|please|bhejo|dikhao|dikha|chahiye|image|images|photo|photos|picture|pictures|tasveer|of|for|the|a|an|ki|ka|ke)\\b"),
+                Regex("(?i)\\b(show|send|find|search|give|me|mujhe|please|bhejo|bhej|dikhao|dikha|chahiye|want|need|maang(?:o|na|iye)?|mang(?:o|na|iye)?|image|images|photo|photos|picture|pictures|tasveer|tasveeron|of|for|the|a|an|ki|ka|ke)\\b"),
                 " "
             ).replace(Regex("\\s+"), " ").trim().ifBlank { prompt }
             context.startActivity(Intent(context, ImageSearchActivity::class.java).putExtra(ImageSearchActivity.EXTRA_QUERY, query))
