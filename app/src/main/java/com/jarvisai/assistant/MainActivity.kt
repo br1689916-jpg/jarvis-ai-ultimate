@@ -205,7 +205,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         }
         val hasImageWord = Regex("(?i)\\b(image|images|photo|photos|picture|pictures|tasveer|tasveeron)\\b").containsMatchIn(prompt) ||
             listOf("तस्वीर", "फोटो", "चित्र", "इमेज").any { prompt.contains(it) }
-        val hasImageAction = Regex("(?i)\\b(show|send|find|search|give|bhejo|bhej|dikhao|dikha|chahiye|mujhe|please|want|need|maang(?:o|na|iye)?|mang(?:o|na|iye)?)\\b").containsMatchIn(prompt) ||
+        val hasImageAction = Regex("(?i)\\b(show|send|find|search|give|bhejo|bhej|dikhao|dikha|chahiye|mujhe|please|want|need|maang(?:e|o|na|ne|iye)?|mang(?:e|o|na|ne|iye)?)\\b").containsMatchIn(prompt) ||
             listOf("भेजो", "दिखाओ", "मांगो", "माँगो", "चाहिए", "मांगना", "माँगना").any { prompt.contains(it) }
         val hasImagePhrase = Regex("(?i)\\b(image|photo|picture)\\s+(of|for)\\b|\\b(bike|motorcycle|car|person|place|building|animal)\\s+(image|photo|picture)\\b|\\b(ka|ki|ke)\\s+(image|photo|picture)\\b").containsMatchIn(prompt) ||
             Regex("(?i)\\b(image|photo|picture)\\s+(bhejo|bhej|dikhao|dikha|chahiye|maang|mang)\\b").containsMatchIn(prompt) ||
@@ -213,7 +213,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         val asksForImage = hasImageWord && (hasImageAction || hasImagePhrase)
         if (asksForImage) {
             val query = prompt.replace(
-                Regex("(?i)\\b(show|send|find|search|give|me|mujhe|please|bhejo|bhej|dikhao|dikha|chahiye|want|need|maang(?:o|na|iye)?|mang(?:o|na|iye)?|image|images|photo|photos|picture|pictures|tasveer|tasveeron|of|for|the|a|an|ki|ka|ke)\\b"),
+                Regex("(?i)\\b(show|send|find|search|give|me|mujhe|please|bhejo|bhej|dikhao|dikha|chahiye|want|need|maang(?:e|o|na|ne|iye)?|mang(?:e|o|na|ne|iye)?|image|images|photo|photos|picture|pictures|tasveer|tasveeron|of|for|the|a|an|ki|ka|ke)\\b"),
                 " "
             ).replace(Regex("\\s+"), " ").trim().ifBlank { prompt }
             context.startActivity(Intent(context, ImageSearchActivity::class.java).putExtra(ImageSearchActivity.EXTRA_QUERY, query))
