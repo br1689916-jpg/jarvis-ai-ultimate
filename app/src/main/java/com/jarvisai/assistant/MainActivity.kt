@@ -101,6 +101,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var provider by remember { mutableStateOf(store.get("provider", "Gemini")) }
+    var featureProvider by remember { mutableStateOf(store.get("feature_provider", "Gemini")) }
+    var featureApiKey by remember { mutableStateOf(store.get("feature_api_key", "")) }
     var apiKey by remember { mutableStateOf(store.get("apiKey", "")) }
     var geminiKey by remember { mutableStateOf(store.get("gemini_api_key", if (store.get("provider", "Gemini") == "Gemini") store.get("apiKey", "") else "")) }
     var braveKey by remember { mutableStateOf(store.get("brave_image_api_key", "")) }
@@ -275,6 +277,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                     when (activeTab) {
                         "Settings" -> SettingsScreen(
                             provider, { provider = it; if (!store.put("provider", it)) status = "SECURE STORAGE ERROR"; model = defaultModel(it); if (!store.put("model", model)) status = "SECURE STORAGE ERROR" },
+                            featureProvider, { featureProvider = it; if (!store.put("feature_provider", it)) status = "SECURE STORAGE ERROR" },
+                            featureApiKey, { featureApiKey = it; status = if (store.put("feature_api_key", it)) "FEATURE PROVIDER KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
                             apiKey, { apiKey = it; status = if (store.put("apiKey", it)) "API KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
                             geminiKey, { geminiKey = it; status = if (store.put("gemini_api_key", it)) "GEMINI KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
                             braveKey, { braveKey = it; status = if (store.put("brave_image_api_key", it)) "BRAVE SEARCH KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
@@ -578,6 +582,8 @@ private fun AiToolsScreen(onPrompt: (String) -> Unit) {
 @Composable
 private fun SettingsScreen(
     provider: String, setProvider: (String) -> Unit,
+    featureProvider: String, setFeatureProvider: (String) -> Unit,
+    featureApiKey: String, setFeatureApiKey: (String) -> Unit,
     apiKey: String, setApiKey: (String) -> Unit,
     geminiKey: String, setGeminiKey: (String) -> Unit,
     braveKey: String, setBraveKey: (String) -> Unit,
@@ -594,7 +600,7 @@ private fun SettingsScreen(
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("AI CONFIGURATION", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        SettingsPanel(provider, setProvider, apiKey, setApiKey, geminiKey, setGeminiKey, braveKey, setBraveKey,
+        SettingsPanel(provider, setProvider, featureProvider, setFeatureProvider, featureApiKey, setFeatureApiKey, apiKey, setApiKey, geminiKey, setGeminiKey, braveKey, setBraveKey,
             lensKey, setLensKey, imageGenKey, setImageGenKey, imageEditKey, setImageEditKey,
             videoGenKey, setVideoGenKey, videoEditKey, setVideoEditKey,
             model, setModel, endpoint, setEndpoint, testResult, onTest, busy)
@@ -618,6 +624,8 @@ private fun SettingsScreen(
 @Composable
 private fun SettingsPanel(
     provider: String, setProvider: (String) -> Unit,
+    featureProvider: String, setFeatureProvider: (String) -> Unit,
+    featureApiKey: String, setFeatureApiKey: (String) -> Unit,
     apiKey: String, setApiKey: (String) -> Unit,
     geminiKey: String, setGeminiKey: (String) -> Unit,
     braveKey: String, setBraveKey: (String) -> Unit,
@@ -648,16 +656,26 @@ private fun SettingsPanel(
             OutlinedTextField(value = apiKey, onValueChange = setApiKey, modifier = Modifier.fillMaxWidth(), label = { Text("$provider API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
         }
         Text("FEATURE-SPECIFIC API KEYS", color = Cyan, fontWeight = FontWeight.Bold)
-        val selectedProviderKey = if (provider == "Gemini") geminiKey else apiKey
-        val providerKeyHint = if (selectedProviderKey.isBlank()) "Add the selected $provider key above" else "$provider API key selected"
-        Text("All six feature sections from the original Settings screen are kept. They reuse the one provider key selected above (Gemini, Groq or OpenRouter); no Brave or separate third-party API key is requested.", color = Muted, fontSize = 10.sp)
-        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Lens / Photo Understanding API Key • $provider") }, readOnly = true, singleLine = true)
-        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Image Generation API Key • $provider") }, readOnly = true, singleLine = true)
-        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Image Editing API Key • $provider") }, readOnly = true, singleLine = true)
-        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Video Generation API Key • $provider") }, readOnly = true, singleLine = true)
-        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Video Editing API Key • $provider") }, readOnly = true, singleLine = true)
-        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Web + Image Search API Key • $provider") }, readOnly = true, singleLine = true)
-        Text("The provider selector offers Gemini, Groq and OpenRouter only. Model ID, optional Custom API URL and Test API Connection are preserved. These feature rows show which selected provider key will be reused; they do not claim that unsupported image/video integrations are active.", color = Muted, fontSize = 10.sp)
+        var featureProviderExpanded by remember { mutableStateOf(false) }
+        Box {
+            OutlinedButton(onClick = { featureProviderExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Feature Provider: $featureProvider")
+            }
+            DropdownMenu(expanded = featureProviderExpanded, onDismissRequest = { featureProviderExpanded = false }) {
+                listOf("Gemini", "Groq", "OpenRouter").forEach { option ->
+                    DropdownMenuItem(text = { Text(option) }, onClick = { setFeatureProvider(option); featureProviderExpanded = false })
+                }
+            }
+        }
+        OutlinedTextField(value = featureApiKey, onValueChange = setFeatureApiKey, modifier = Modifier.fillMaxWidth(), label = { Text("$featureProvider Feature API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        Text("Main AI Provider and Feature Provider are independent. Example: Main AI = Groq, Feature Provider = Gemini. The six feature sections below use this feature key. Each feature still requires its provider integration and model support.", color = Muted, fontSize = 10.sp)
+        val featureKeyStatus = if (featureApiKey.isBlank()) "Add the $featureProvider key above" else "$featureProvider key saved on this device"
+        OutlinedTextField(value = featureKeyStatus, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Lens / Photo Understanding • $featureProvider") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = featureKeyStatus, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Image Generation • $featureProvider") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = featureKeyStatus, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Image Editing • $featureProvider") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = featureKeyStatus, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Video Generation • $featureProvider") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = featureKeyStatus, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Video Editing • $featureProvider") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = featureKeyStatus, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Web + Image Search • $featureProvider") }, readOnly = true, singleLine = true)
 
         var modelMenuExpanded by remember { mutableStateOf(false) }
         Text("AVAILABLE MODEL PRESETS", color = Cyan, fontWeight = FontWeight.Bold)
