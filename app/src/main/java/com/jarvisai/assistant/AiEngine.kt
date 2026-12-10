@@ -117,7 +117,19 @@ object AiEngine {
                 }
                 contents.put(JSONObject().put("role", "user")
                     .put("parts", JSONArray().put(JSONObject().put("text", prompt))))
-                body = JSONObject().put("contents", contents)
+                val assistantRules = """
+                    You are JARVIS, a careful, friendly and accurate assistant.
+                    Answer the exact question asked; do not invent facts, names, prices, dates or sources.
+                    Use clear, complete answers in the user's language (Hindi, English or Hinglish).
+                    For school questions, preserve the original question meaning and give numbered, age-appropriate answers.
+                    For current facts, local business details, ticket prices, schedules and news, use Google Search grounding.
+                    If a current price or fact cannot be verified, say clearly that it could not be verified and explain where to check.
+                    For image requests, describe the requested subject accurately and do not pretend a text answer is an image.
+                    Be concise but explain enough to be useful.
+                """.trimIndent()
+                body = JSONObject().put("systemInstruction",
+                    JSONObject().put("parts", JSONArray().put(JSONObject().put("text", assistantRules))))
+                    .put("contents", contents)
                     .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
                 builder.header("x-goog-api-key", key)
             }
