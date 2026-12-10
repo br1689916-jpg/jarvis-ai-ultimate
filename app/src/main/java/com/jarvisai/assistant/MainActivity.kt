@@ -186,6 +186,26 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     fun sendMessage() {
         val prompt = message.trim()
         if (prompt.isBlank() || busy) return
+        val normalizedPrompt = prompt.lowercase(Locale.ROOT)
+        val asksForLens = listOf("lens", "book question", "solve this page", "question from book", "photo ka answer", "page ka answer").any { normalizedPrompt.contains(it) }
+        if (asksForLens) {
+            context.startActivity(Intent(context, CameraOcrActivity::class.java))
+            val userAction = ChatLine("YOU", prompt)
+            val assistantAction = ChatLine("JARVIS", "Lens khul gaya hai. Book page ki clear photo lo; main visible questions ke answers dunga.")
+            messages.add(userAction); messages.add(assistantAction)
+            historyStore.save(userAction); historyStore.save(assistantAction)
+            message = ""; return
+        }
+        val asksForImage = listOf("image", "photo", "picture", "tasveer", "dikhao", "bhejo").any { normalizedPrompt.contains(it) }
+        if (asksForImage) {
+            val query = prompt.replace("image", " ").replace("photo", " ").replace("picture", " ").replace("dikhao", " ").replace("bhejo", " ").trim().ifBlank { prompt }
+            context.startActivity(Intent(context, ImageSearchActivity::class.java).putExtra(ImageSearchActivity.EXTRA_QUERY, query))
+            val userAction = ChatLine("YOU", prompt)
+            val assistantAction = ChatLine("JARVIS", "Image search khol raha hoon: $query")
+            messages.add(userAction); messages.add(assistantAction)
+            historyStore.save(userAction); historyStore.save(assistantAction)
+            message = ""; return
+        }
         val action = try { VoiceFeatureActions.handle(context, prompt) } catch (e: Exception) {
             recordDiagnostic(context, "Voice action failed")
             "Could not complete that action. Check the required app or permission."
@@ -692,16 +712,16 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
 }
 
 private fun defaultModel(provider: String): String = when (provider) {
-    "Gemini" -> "gemini-3.8-flash"
+    "Gemini" -> "gemini-2.5-flash"
     "OpenAI" -> "gpt-5.5"
     "Claude" -> "claude-sonnet-5"
     "Groq" -> "openai/gpt-oss-120b"
-    "OpenRouter" -> "google/gemini-3.8-flash"
-    "DeepSeek" -> "deepseek-flash"
+    "OpenRouter" -> "google/gemini-2.5-flash"
+    "DeepSeek" -> "deepseek-chat"
     else -> "your-model-name"
 }
 
-privatprivate fun modelPresets(provider: String): List<Pair<String, String>> = when (provider) {
+private fun modelPresets(provider: String): List<Pair<String, String>> = when (provider) {
     "Gemini" -> listOf(
         "gemini-3.8-flash" to "General chat, reasoning and multimodal understanding",
         "gemini-3.7-flash" to "Fast multimodal chat",
