@@ -27,6 +27,35 @@ object AiEngine {
         catch (e: Exception) { "ERROR: ${safeError(e)}" }
 
 
+    /** Sends the original photographed page to Gemini vision instead of relying on imperfect OCR alone. */
+    fun analyzeGeminiImage(key: String, model: String, imageDataUrl: String, prompt: String): String {
+        require(key.isNotBlank()) { "Gemini API key is empty. Open Settings and save your key." }
+        val prefix = "data:image/jpeg;base64,"
+        require(imageDataUrl.startsWith(prefix)) { "Invalid image data." }
+        val encoded = imageDataUrl.removePrefix(prefix)
+        val parts = JSONArray()
+            .put(JSONObject().put("text", prompt))
+            .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", encoded)))
+        val body = JSONObject().put("contents", JSONArray().put(
+            JSONObject().put("role", "user").put("parts", parts)
+        )).put("generationConfig", JSONObject().put("temperature", 0.2).put("maxOutputTokens", 2200))
+        val request = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            .header("x-goog-api-key", key).header("Accept", "application/json")
+            .post(body.toString().toRequestBody(jsonType)).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(providerError(response.code, raw))
+            val outputParts = JSONObject(raw).getJSONArray("candidates").getJSONObject(0)
+                .getJSONObject("content").getJSONArray("parts")
+            val answer = (0 until outputParts.length()).mapNotNull { i ->
+                outputParts.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() }
+            }.joinToString("\n").trim()
+            if (answer.isBlank()) throw IllegalStateException("Gemini vision returned an empty answer.")
+            return answer
+        }
+    }
+
     /** Sends a compressed local photo to Groq's vision-capable Qwen model. */
     fun analyzeGroqImage(key: String, imageDataUrl: String, prompt: String): String {
         require(key.isNotBlank()) { "Groq API key is empty. Open Settings and save your key." }
@@ -89,6 +118,7 @@ object AiEngine {
                 contents.put(JSONObject().put("role", "user")
                     .put("parts", JSONArray().put(JSONObject().put("text", prompt))))
                 body = JSONObject().put("contents", contents)
+                    .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
                 builder.header("x-goog-api-key", key)
             }
             "Claude" -> {
@@ -138,8 +168,13 @@ object AiEngine {
             }
             val obj = JSONObject(raw)
             return when (provider) {
-                "Gemini" -> obj.getJSONArray("candidates").getJSONObject(0)
-                    .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+                "Gemini" -> {
+                    val parts = obj.getJSONArray("candidates").getJSONObject(0)
+                        .getJSONObject("content").getJSONArray("parts")
+                    (0 until parts.length()).mapNotNull { i ->
+                        parts.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() }
+                    }.joinToString("\n").ifBlank { "Gemini returned no text answer." }
+                }
                 "Claude" -> obj.getJSONArray("content").getJSONObject(0).getString("text")
                 else -> obj.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
             }
