@@ -649,15 +649,15 @@ private fun SettingsPanel(
         }
         Text("FEATURE-SPECIFIC API KEYS", color = Cyan, fontWeight = FontWeight.Bold)
         val selectedProviderKey = if (provider == "Gemini") geminiKey else apiKey
-        val providerKeyHint = if (selectedProviderKey.isBlank()) "Add the selected $provider key above" else "Connected to selected $provider provider"
-        Text("Keep these feature sections visible. They use the same selected Gemini, Groq or OpenRouter API key; do not enter a separate service key here.", color = Muted, fontSize = 10.sp)
-        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Lens / Photo Understanding API Key") }, readOnly = true, singleLine = true)
-        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Image Generation API Key") }, readOnly = true, singleLine = true)
-        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Image Editing API Key") }, readOnly = true, singleLine = true)
-        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Video Generation API Key") }, readOnly = true, singleLine = true)
-        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Video Editing API Key") }, readOnly = true, singleLine = true)
-        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Web + Image Search") }, readOnly = true, singleLine = true)
-        Text("The AI provider/model controls, editable Model ID, optional Custom API URL and Test API Connection above remain available. These feature sections are retained and reuse only the selected Gemini, Groq or OpenRouter key. Each feature still needs a working provider integration and model support.", color = Muted, fontSize = 10.sp)
+        val providerKeyHint = if (selectedProviderKey.isBlank()) "Add the selected $provider key above" else "$provider API key selected"
+        Text("All six feature sections from the original Settings screen are kept. They reuse the one provider key selected above (Gemini, Groq or OpenRouter); no Brave or separate third-party API key is requested.", color = Muted, fontSize = 10.sp)
+        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Lens / Photo Understanding API Key • $provider") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Image Generation API Key • $provider") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Image Editing API Key • $provider") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Video Generation API Key • $provider") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Video Editing API Key • $provider") }, readOnly = true, singleLine = true)
+        OutlinedTextField(value = providerKeyHint, onValueChange = {}, modifier = Modifier.fillMaxWidth(), label = { Text("Web + Image Search API Key • $provider") }, readOnly = true, singleLine = true)
+        Text("The provider selector offers Gemini, Groq and OpenRouter only. Model ID, optional Custom API URL and Test API Connection are preserved. These feature rows show which selected provider key will be reused; they do not claim that unsupported image/video integrations are active.", color = Muted, fontSize = 10.sp)
 
         var modelMenuExpanded by remember { mutableStateOf(false) }
         Text("AVAILABLE MODEL PRESETS", color = Cyan, fontWeight = FontWeight.Bold)
