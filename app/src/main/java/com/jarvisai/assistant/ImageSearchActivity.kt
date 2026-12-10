@@ -47,8 +47,9 @@ class ImageSearchActivity : Activity() {
         }
         val web = WebView(this)
         web.settings.javaScriptEnabled = false
-        web.settings.domStorageEnabled = false
+        web.settings.domStorageEnabled = true
         web.settings.loadsImagesAutomatically = true
+        web.settings.userAgentString = "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36"
         web.webChromeClient = WebChromeClient()
         web.webViewClient = WebViewClient()
         root.addView(heading)
@@ -58,7 +59,7 @@ class ImageSearchActivity : Activity() {
 
         val key = SecureStore(this).get("brave_image_api_key", "")
         if (key.isBlank()) {
-            status.text = "No Brave key saved • opening free Google Images results."
+            status.text = "Free image search • Google Images"
             val imageUrl = "https://www.google.com/search?tbm=isch&q=" +
                 java.net.URLEncoder.encode(query, "UTF-8")
             web.settings.javaScriptEnabled = true
