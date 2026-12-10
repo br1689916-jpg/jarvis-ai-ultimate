@@ -240,7 +240,18 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         status = "JARVIS THINKING..."
         scope.launch {
             val answer = withContext(Dispatchers.IO) {
-                AiEngine.chat(provider, if (provider == "Gemini") geminiKey else apiKey, model, endpoint, requestHistory, prompt)
+                val needsLiveInfo = Regex("(?i)\\b(today|now|latest|current|price|fare|ticket|fine|penalty|rule|time limit|metro|bus|train|movie|cinema|weather|news|schedule|timing|near me|patna|पटना|मेट्रो|टिकट|जुर्माना|किराया|समय सीमा)\\b").containsMatchIn(prompt)
+                val webContext = if (needsLiveInfo && braveKey.isNotBlank()) {
+                    runCatching { AiEngine.searchBrave(braveKey, prompt) }.getOrElse { "WEB SEARCH UNAVAILABLE: ${it.message ?: "unknown error"}" }
+                } else ""
+                val enrichedPrompt = if (needsLiveInfo) {
+                    prompt + if (webContext.isNotBlank()) {
+                        "\\n\\nLIVE WEB SEARCH RESULTS (use these sources, compare dates and do not invent missing details):\\n" + webContext
+                    } else {
+                        "\\n\\nNo separate web search results were retrieved for this request. Do not guess current/local prices, fines, rules or schedules. State clearly if you cannot verify them."
+                    }
+                } else prompt
+                AiEngine.chat(provider, if (provider == "Gemini") geminiKey else apiKey, model, endpoint, requestHistory, enrichedPrompt)
             }
             if (answer.startsWith("ERROR:")) recordDiagnostic(context, answer)
             val assistantLine = ChatLine("JARVIS", answer)
@@ -265,7 +276,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             provider, { provider = it; if (!store.put("provider", it)) status = "SECURE STORAGE ERROR"; model = defaultModel(it); if (!store.put("model", model)) status = "SECURE STORAGE ERROR" },
                             apiKey, { apiKey = it; status = if (store.put("apiKey", it)) "API KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
                             geminiKey, { geminiKey = it; status = if (store.put("gemini_api_key", it)) "GEMINI KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
-                            braveKey, { braveKey = it; status = if (store.put("brave_image_api_key", it)) "BRAVE IMAGE KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
+                            braveKey, { braveKey = it; status = if (store.put("brave_image_api_key", it)) "BRAVE SEARCH KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
                             lensKey, { lensKey = it; status = if (store.put("lens_api_key", it)) "LENS KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
                             imageGenKey, { imageGenKey = it; status = if (store.put("image_generation_api_key", it)) "IMAGE GENERATION KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
                             imageEditKey, { imageEditKey = it; status = if (store.put("image_editing_api_key", it)) "IMAGE EDITING KEY SAVED SECURELY" else "SECURE STORAGE ERROR • KEY NOT SAVED" },
@@ -641,7 +652,7 @@ private fun SettingsPanel(
         OutlinedTextField(value = imageEditKey, onValueChange = setImageEditKey, modifier = Modifier.fillMaxWidth(), label = { Text("Image Editing API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
         OutlinedTextField(value = videoGenKey, onValueChange = setVideoGenKey, modifier = Modifier.fillMaxWidth(), label = { Text("Video Generation API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
         OutlinedTextField(value = videoEditKey, onValueChange = setVideoEditKey, modifier = Modifier.fillMaxWidth(), label = { Text("Video Editing API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
-        OutlinedTextField(value = braveKey, onValueChange = setBraveKey, modifier = Modifier.fillMaxWidth(), label = { Text("Real Image Search API Key (Brave)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        OutlinedTextField(value = braveKey, onValueChange = setBraveKey, modifier = Modifier.fillMaxWidth(), label = { Text("Brave Web + Image Search API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
         Text("Each key is saved separately with encrypted local storage. A key field alone does not activate a provider; the matching API integration is also required.", color = Muted, fontSize = 10.sp)
         var modelMenuExpanded by remember { mutableStateOf(false) }
         Text("AVAILABLE MODEL PRESETS", color = Cyan, fontWeight = FontWeight.Bold)
