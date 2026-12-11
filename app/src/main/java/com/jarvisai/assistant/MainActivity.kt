@@ -176,8 +176,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         try { speech.launch(intent) } catch (_: Exception) { status = "SPEECH INPUT NOT AVAILABLE" }
     }
 
-    fun sendMessage() {
-        val prompt = message.trim()
+    fun sendMessage(promptOverride: String? = null) {
+        val prompt = (promptOverride ?: message).trim()
         if (prompt.isBlank() || busy) return
         val action = try { VoiceFeatureActions.handle(context, prompt) } catch (e: Exception) {
             recordDiagnostic(context, "Voice action failed")
@@ -249,6 +249,9 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                                 catch (_: Exception) { status = "CALENDAR APP NOT AVAILABLE" }
                             },
                             onSettings = { activeTab = "Settings" }
+                        )
+                        "Lens" -> JarvisLensScreen(
+                            onAsk = { prompt -> activeTab = "Home"; sendMessage(prompt) }
                         )
                         "Analytics" -> AdvancedDashboardScreen(
                             history = historyStore,
@@ -609,6 +612,7 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
     val items = listOf(
         Triple("Home", Icons.Default.Home, "Home"),
         Triple("Services", Icons.Default.Apps, "Services"),
+        Triple("Lens", Icons.Default.CameraAlt, "JARVIS Lens"),
         Triple("Analytics", Icons.Default.ShowChart, "Analytics"),
         Triple("AI Tools", Icons.Default.Psychology, "AI Tools"),
         Triple("Settings", Icons.Default.Settings, "Settings")
