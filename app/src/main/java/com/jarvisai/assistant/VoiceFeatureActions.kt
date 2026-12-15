@@ -24,8 +24,8 @@ object VoiceFeatureActions {
         val asksToToggle = listOf(
             "turn on", "turn off", "switch on", "switch off", "enable", "disable",
             "on karo", "off karo", "chalu karo", "band karo", "चालू करो", "बंद करो",
-            "ऑन करो", "ऑफ करो", "चालू", "बंद", "on", "off"
-        ).any { lower.contains(it) }
+            "ऑन करो", "ऑफ करो", "चालू", "बंद"
+        ).any { lower.contains(it) } || Regex("\\b(on|off)\\b").containsMatchIn(lower)
         if (controlTarget != null && asksToToggle) {
             val service = JarvisAccessibilityService.instance
             return if (service != null) {
