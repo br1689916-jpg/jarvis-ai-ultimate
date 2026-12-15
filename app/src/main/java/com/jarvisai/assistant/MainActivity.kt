@@ -234,6 +234,15 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         val prompt = promptText.trim()
         if (prompt.isBlank() || busy) return
         message = ""
+        val localAction = runCatching { VoiceFeatureActions.handle(context, store, prompt) }.getOrNull()
+        if (!localAction.isNullOrBlank()) {
+            messages.add(ChatLine("YOU", prompt))
+            messages.add(ChatLine("JARVIS", localAction))
+            ChatHistory.save(store, messages)
+            status = "COMMAND COMPLETED"
+            speak(localAction)
+            return
+        }
         messages.add(ChatLine("YOU", prompt))
         ChatHistory.save(store, messages)
         val requestProvider = provider
