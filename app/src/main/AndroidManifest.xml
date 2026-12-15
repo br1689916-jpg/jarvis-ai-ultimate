@@ -26,7 +26,6 @@
         <package android:name="com.google.android.calendar"/>
         <package android:name="com.android.settings"/>
         <package android:name="com.android.vending"/>
-        <package android:name="com.facebook.katana"/>
         <package android:name="org.telegram.messenger"/>
         <package android:name="com.spotify.music"/>
         <package android:name="com.snapchat.android"/>
