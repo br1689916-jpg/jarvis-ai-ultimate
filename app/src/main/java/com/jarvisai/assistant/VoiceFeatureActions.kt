@@ -41,7 +41,8 @@ object VoiceFeatureActions {
         }
         val cameraPhrases = listOf(
             "open lens", "open camera lens", "open camera", "take a photo", "scan text", "read text with camera",
-            "lens kholo", "लेंस खोलो", "लेंस", "स्कैनर खोलो", "कैमरा से टेक्स्ट पढ़ो", "लिखा हुआ पढ़ो"
+            "lens kholo", "लेंस खोलो", "लेंस", "स्कैनर खोलो", "कैमरा से टेक्स्ट पढ़ो", "लिखा हुआ पढ़ो",
+            "कैमरा खोलो", "फोटो खींचो", "कैमरा से फोटो लो"
         )
         if (cameraPhrases.any { lower == it }) {
             context.startActivity(Intent(context, CameraOcrActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -49,9 +50,11 @@ object VoiceFeatureActions {
         }
         val imageIntent = listOf("image", "images", "photo", "picture", "pics", "tasveer", "तस्वीर", "फोटो", "चित्र", "इमेज")
             .any { lower.contains(it) }
-        val imageRequest = listOf("bhejo", "bhej", "dikhao", "dikha", "show", "send", "chahiye", "want", "भेजो", "दिखाओ", "चाहिए")
-            .any { lower.contains(it) } || lower.contains("ka image") || lower.contains("ki image") ||
-            lower.contains("का फोटो") || lower.contains("की फोटो")
+        val imageRequest = listOf(
+            "bhejo", "bhej", "dikhao", "dikha", "show", "send", "chahiye", "want", "do",
+            "भेजो", "भेज", "दिखाओ", "दिखा", "चाहिए", "दो"
+        ).any { lower.contains(it) } ||
+            listOf("ka image", "ki image", "का इमेज", "की इमेज", "का फोटो", "की फोटो").any { lower.contains(it) }
         if (imageIntent && imageRequest) {
             val clean = q.replace(Regex("(?i)\\b(please|send me|show me|bhej do|bhejo|bhej|dikha do|dikhao|dikha|chahiye|image|images|photo|picture|pics)\\b"), " ")
                 .replace(Regex("\\s+"), " ").trim().ifBlank { q }
