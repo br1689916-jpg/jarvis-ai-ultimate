@@ -234,6 +234,23 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         val prompt = promptText.trim()
         if (prompt.isBlank() || busy) return
         message = ""
+        val normalizedPrompt = prompt.lowercase(Locale.ROOT)
+        val asksForLens = listOf(
+            "lens", "book question", "solve this page", "question from book",
+            "photo ka answer", "page ka answer", "is page ke answer", "is page ka answer",
+            "is question ka answer", "question solve karo", "homework solve", "worksheet solve",
+            "solve this", "solve these", "answer these questions", "answer the following",
+            "book page", "exercise answers", "textbook question", "question paper",
+            "page solve", "maths question", "english question", "photo of question"
+        ).any { normalizedPrompt.contains(it) }
+        if (asksForLens) {
+            messages.add(ChatLine("YOU", prompt))
+            messages.add(ChatLine("JARVIS", "JARVIS Lens open kar diya hai. Page ki clear photo scan karein; phir Translate, Search, Talk ya Ask JARVIS se jawab lein."))
+            ChatHistory.save(store, messages)
+            activeTab = "Lens"
+            status = "JARVIS LENS READY"
+            return
+        }
         val localAction = runCatching { VoiceFeatureActions.handle(context, store, prompt) }
             .onFailure { recordDiagnostic(context, "Voice action failed") }.getOrNull()
         if (!localAction.isNullOrBlank()) {
