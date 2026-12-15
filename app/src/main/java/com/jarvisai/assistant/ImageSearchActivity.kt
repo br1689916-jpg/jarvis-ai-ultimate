@@ -47,8 +47,9 @@ class ImageSearchActivity : Activity() {
         }
         val web = WebView(this)
         web.settings.javaScriptEnabled = false
-        web.settings.domStorageEnabled = false
+        web.settings.domStorageEnabled = true
         web.settings.loadsImagesAutomatically = true
+        web.settings.userAgentString = "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36"
         web.webChromeClient = WebChromeClient()
         web.webViewClient = WebViewClient()
         root.addView(heading)
@@ -121,8 +122,10 @@ class ImageSearchActivity : Activity() {
             } catch (e: Exception) {
                 val message = e.message ?: "Could not search images."
                 runOnUiThread {
-                    status.text = message
-                    web.loadDataWithBaseURL(null, pageMessage(message), "text/html", "UTF-8", null)
+                    status.text = "$message • Opening free Google Images results."
+                    web.settings.javaScriptEnabled = true
+                    web.loadUrl("https://www.google.com/search?tbm=isch&q=" +
+                        java.net.URLEncoder.encode(query, "UTF-8"))
                 }
             }
         }.start()
