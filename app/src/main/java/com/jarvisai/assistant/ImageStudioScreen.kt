@@ -141,7 +141,7 @@ fun ImageStudioScreen(store: SecureStore) {
                             val share = Intent(Intent.ACTION_SEND).setType("image/png")
                                 .putExtra(Intent.EXTRA_STREAM, uri)
                                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                .setClipData(ClipData.newUri(context.contentResolver, "JARVIS image", uri))
+                            share.clipData = ClipData.newUri(context.contentResolver, "JARVIS image", uri)
                             context.startActivity(Intent.createChooser(share, "Save or share JARVIS image"))
                         }.onFailure { status = "Could not open the share sheet." }
                     }, modifier = Modifier.fillMaxWidth()) { Text("SAVE / SHARE IMAGE") }
