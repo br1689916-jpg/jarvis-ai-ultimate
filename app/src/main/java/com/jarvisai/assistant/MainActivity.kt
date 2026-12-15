@@ -234,7 +234,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         val prompt = promptText.trim()
         if (prompt.isBlank() || busy) return
         message = ""
-        val localAction = runCatching { VoiceFeatureActions.handle(context, store, prompt) }.getOrNull()
+        val localAction = runCatching { VoiceFeatureActions.handle(context, store, prompt) }
+            .onFailure { recordDiagnostic(context, "Voice action failed") }.getOrNull()
         if (!localAction.isNullOrBlank()) {
             messages.add(ChatLine("YOU", prompt))
             messages.add(ChatLine("JARVIS", localAction))
@@ -271,6 +272,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                 AiEngine.chat(requestProvider, requestKey, requestModel, requestEndpoint, requestHistory,
                     PersonalMemory.enrichPrompt(store, enrichedPrompt))
             }
+            if (answer.startsWith("ERROR:")) recordDiagnostic(context, answer)
             messages.add(ChatLine("JARVIS", answer))
             ChatHistory.save(store, messages)
             if (!answer.startsWith("ERROR:")) speak(answer)
@@ -297,6 +299,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                 AiEngine.chatWithImage(requestProvider, requestKey, requestModel, requestEndpoint, requestHistory,
                     PersonalMemory.enrichPrompt(store, prompt), imageBase64)
             }
+            if (answer.startsWith("ERROR:")) recordDiagnostic(context, answer)
             messages.add(ChatLine("JARVIS", answer))
             ChatHistory.save(store, messages)
             if (!answer.startsWith("ERROR:")) speak(answer)

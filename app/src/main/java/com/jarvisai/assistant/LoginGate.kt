@@ -162,11 +162,8 @@ private fun savePbkdfPassword(store: SecureStore, password: String): Boolean {
     val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
     val saltText = Base64.encodeToString(salt, Base64.NO_WRAP)
     val hashText = Base64.encodeToString(derive(password, salt), Base64.NO_WRAP)
-    return runCatching {
-        store.put("login_password_salt", saltText)
-        store.put("login_password_hash", hashText)
-        true
-    }.getOrDefault(false)
+    val saltSaved = store.put("login_password_salt", saltText)
+    return saltSaved && store.put("login_password_hash", hashText)
 }
 
 private fun derive(password: String, salt: ByteArray): ByteArray {
