@@ -85,7 +85,7 @@ fun CreatorHubScreen() {
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
                                 context.startActivity(Intent.createChooser(send, "Choose an app to share your video"))
-                                status = "Choose YouTube, Instagram, Facebook or another compatible app. Finish upload inside that app."
+                                status = "Choose YouTube, Instagram or another compatible app. Finish upload inside that app."
                             } catch (_: Exception) {
                                 status = "Sharing failed. Check the selected video and app permissions."
                             }
