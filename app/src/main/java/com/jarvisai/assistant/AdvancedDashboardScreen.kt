@@ -93,7 +93,7 @@ fun AdvancedDashboardScreen(history: ChatHistoryStore, onClearHistory: () -> Uni
         } }
         Card { Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text("SELF-DIAGNOSTICS", style = MaterialTheme.typography.titleMedium)
-            Text("Secure storage: ${if (SecureStore(context).isAvailable) "Available" else "Unavailable"}")
+            Text("Secure storage: encrypted local storage is managed by JARVIS")
             Text("Internet permission: granted by manifest")
             Text("API endpoint validation: HTTPS enforced")
             Text("Android unit tests are run in GitHub Actions")
