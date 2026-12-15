@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         setContent {
+            LoginGate(store) {
             JarvisApp(store = store, speak = { text ->
                 val selectedLanguage = store.get("voiceLanguage", "Hindi")
                 tts.language = Locale.forLanguageTag(if (selectedLanguage == "English") "en-IN" else "hi-IN")
@@ -113,6 +114,7 @@ class MainActivity : ComponentActivity() {
                 tts.setSpeechRate(0.92f)
                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
             })
+            }
         }
     }
 
@@ -350,7 +352,25 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)) }
                                 catch (_: Exception) { status = "CALENDAR APP NOT AVAILABLE" }
                             },
-                            onSettings = { activeTab = "Settings" }
+                            onSettings = { activeTab = "Settings" },
+                            onConnectApps = { activeTab = "Connect Apps" },
+                            onCreatorHub = { activeTab = "Creator Hub" },
+                            onDashboard = { activeTab = "Dashboard" }
+                        )
+                        "Connect Apps" -> ConnectAppsScreen(
+                            onOpenApp = { packageName ->
+                                val launch = context.packageManager.getLaunchIntentForPackage(packageName)
+                                if (launch != null) runCatching { context.startActivity(launch) }
+                                    .onFailure { status = "COULD NOT OPEN APP" }
+                                else status = "APP NOT INSTALLED"
+                            }
+                        )
+                        "Creator Hub" -> CreatorHubScreen()
+                        "Dashboard" -> AdvancedDashboardScreen(
+                            history = remember { ChatHistoryStore(context) },
+                            onClearHistory = { messages.clear(); ChatHistory.clear(store) },
+                            speechRate = store.get("speech_rate", "0.92").toFloatOrNull() ?: 0.92f,
+                            onSpeechRate = { store.put("speech_rate", it.toString()) }
                         )
                         "Analytics" -> AnalyticsScreen()
                         "Reminders" -> ReminderScreen(
@@ -583,7 +603,10 @@ private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector
 }
 
 @Composable
-private fun ServicesScreen(onYouTube: () -> Unit, onCalendar: () -> Unit, onCreateEvent: () -> Unit, onSettings: () -> Unit) {
+private fun ServicesScreen(
+    onYouTube: () -> Unit, onCalendar: () -> Unit, onCreateEvent: () -> Unit, onSettings: () -> Unit,
+    onConnectApps: () -> Unit, onCreatorHub: () -> Unit, onDashboard: () -> Unit
+) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("SERVICES", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("Quick access to useful actions on your phone.", color = Muted, fontSize = 12.sp)
@@ -592,6 +615,9 @@ private fun ServicesScreen(onYouTube: () -> Unit, onCalendar: () -> Unit, onCrea
             QuickAction("Open Calendar", Icons.Default.CalendarMonth, onCalendar, Modifier.fillMaxWidth())
             QuickAction("Create Calendar Event", Icons.Default.EventAvailable, onCreateEvent, Modifier.fillMaxWidth())
             QuickAction("AI Settings", Icons.Default.Settings, onSettings, Modifier.fillMaxWidth())
+            QuickAction("Connect Instagram / YouTube", Icons.Default.Link, onConnectApps, Modifier.fillMaxWidth())
+            QuickAction("Creator Hub", Icons.Default.VideoLibrary, onCreatorHub, Modifier.fillMaxWidth())
+            QuickAction("Device & Privacy Dashboard", Icons.Default.Dashboard, onDashboard, Modifier.fillMaxWidth())
         }
     }
 }
