@@ -250,12 +250,26 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         val requestModel = model
         val requestEndpoint = endpoint
         val requestHistory = messages.dropLast(1).takeLast(12).toList()
+        val webSearchKey = store.get("web_search_api_key", store.get("brave_image_api_key", ""))
+        val needsLiveInfo = Regex("(?i)\\b(today|now|latest|current|price|fare|ticket|fine|penalty|rule|time limit|metro|bus|train|movie|cinema|weather|news|schedule|timing|near me|patna)\\b").containsMatchIn(prompt) ||
+            listOf("पटना", "मेट्रो", "टिकट", "जुर्माना", "किराया", "समय सीमा").any { prompt.contains(it) }
         busy = true
-        status = "JARVIS THINKING..."
+        status = if (needsLiveInfo) "JARVIS SEARCHING THE WEB..." else "JARVIS THINKING..."
         scope.launch {
             val answer = withContext(Dispatchers.IO) {
+                val webContext = if (needsLiveInfo && webSearchKey.isNotBlank()) {
+                    runCatching { AiEngine.searchBrave(webSearchKey, prompt) }
+                        .getOrElse { "WEB SEARCH UNAVAILABLE: ${it.message ?: "unknown error"}" }
+                } else ""
+                val enrichedPrompt = if (needsLiveInfo) {
+                    prompt + if (webContext.isNotBlank()) {
+                        "\\n\\nLIVE WEB SEARCH RESULTS (use these sources, compare dates and do not invent missing details):\\n" + webContext
+                    } else {
+                        "\\n\\nNo separate web search results were retrieved for this request. Do not guess current/local prices, fines, rules or schedules. State clearly if you cannot verify them."
+                    }
+                } else prompt
                 AiEngine.chat(requestProvider, requestKey, requestModel, requestEndpoint, requestHistory,
-                    PersonalMemory.enrichPrompt(store, prompt))
+                    PersonalMemory.enrichPrompt(store, enrichedPrompt))
             }
             messages.add(ChatLine("JARVIS", answer))
             ChatHistory.save(store, messages)
