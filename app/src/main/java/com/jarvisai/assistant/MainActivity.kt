@@ -423,7 +423,11 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             onAsk = { activeTab = "Home"; submitPrompt(it) },
                             onAskImage = { prompt, image -> activeTab = "Home"; submitImagePrompt(prompt, image) }
                         )
-                        "AI Tools" -> AiToolsScreen(onPrompt = { message = it; activeTab = "Home" })
+                        "Image Studio" -> ImageStudioScreen(store)
+                        "AI Tools" -> AiToolsScreen(
+                            onPrompt = { message = it; activeTab = "Home" },
+                            onImageStudio = { activeTab = "Image Studio" }
+                        )
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
@@ -738,7 +742,7 @@ private fun AnalyticsScreen() {
 }
 
 @Composable
-private fun AiToolsScreen(onPrompt: (String) -> Unit) {
+private fun AiToolsScreen(onPrompt: (String) -> Unit, onImageStudio: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("AI TOOLS", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("Choose a prompt to send to JARVIS.", color = Muted, fontSize = 12.sp)
@@ -746,6 +750,7 @@ private fun AiToolsScreen(onPrompt: (String) -> Unit) {
         QuickAction("Explain a topic", Icons.Default.Lightbulb, { onPrompt("Explain a topic in simple Hindi and English.") }, Modifier.fillMaxWidth())
         QuickAction("Make a plan", Icons.Default.EventNote, { onPrompt("Help me make a practical plan for today.") }, Modifier.fillMaxWidth())
         QuickAction("Translate", Icons.Default.Translate, { onPrompt("Translate my next message into Hindi and English.") }, Modifier.fillMaxWidth())
+        QuickAction("Image Studio", Icons.Default.Psychology, onImageStudio, Modifier.fillMaxWidth())
     }
 }
 
