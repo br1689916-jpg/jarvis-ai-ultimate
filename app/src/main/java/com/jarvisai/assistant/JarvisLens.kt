@@ -28,7 +28,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 @Composable
-fun JarvisLensScreen(
+fun JarvisLensVisionScreen(
     onAsk: (String) -> Unit,
     onAskImage: (String, String) -> Unit
 ) {
