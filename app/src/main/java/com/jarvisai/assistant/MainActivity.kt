@@ -185,8 +185,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         try { speech.launch(intent) } catch (_: Exception) { status = "SPEECH INPUT NOT AVAILABLE" }
     }
 
-    fun sendMessage() {
-        val prompt = message.trim()
+    fun sendMessage(promptOverride: String? = null) {
+        val prompt = (promptOverride ?: message).trim()
         if (prompt.isBlank() || busy) return
         val normalizedPrompt = prompt.lowercase(Locale.ROOT)
         val asksForLens = listOf(
@@ -319,6 +319,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             speechRate = store.get("speech_rate", "0.92").toFloatOrNull() ?: 0.92f,
                             onSpeechRate = { store.put("speech_rate", it.toString()) }
                         )
+                        "Lens" -> JarvisLensScreen(onAsk = { prompt -> activeTab = "Home"; sendMessage(prompt) })
                         "AI Tools" -> AiToolsScreen(onPrompt = { message = it; activeTab = "Home" })
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
@@ -737,6 +738,7 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
         Triple("Home", Icons.Default.Home, "Home"),
         Triple("Services", Icons.Default.Apps, "Services"),
         Triple("Analytics", Icons.Default.ShowChart, "Analytics"),
+        Triple("Lens", Icons.Default.CameraAlt, "Lens"),
         Triple("AI Tools", Icons.Default.Psychology, "AI Tools"),
         Triple("Settings", Icons.Default.Settings, "Settings")
     )
