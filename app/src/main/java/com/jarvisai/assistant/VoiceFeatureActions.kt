@@ -11,6 +11,34 @@ object VoiceFeatureActions {
     fun handle(context: Context, store: SecureStore, raw: String): String? {
         val q = raw.trim()
         val lower = q.lowercase(Locale.ROOT)
+        // Protected Android connectivity controls are exposed through Quick Settings.
+        // Android 10+ blocks ordinary apps from silently changing Wi-Fi/mobile data,
+        // and airplane mode/hotspot require privileged system access.
+        val controlTarget = when {
+            listOf("mobile data", "cellular data", "internet data", "मोबाइल डेटा", "मोबाइल डाटा", "डेटा").any { lower.contains(it) } -> "Mobile Data"
+            listOf("wi-fi", "wifi", "वाइफाइ", "वाईफाई", "वाई फाई").any { lower.contains(it) } -> "Wi-Fi"
+            listOf("hotspot", "hot spot", "हॉटस्पॉट", "हॉट स्पॉट").any { lower.contains(it) } -> "Hotspot"
+            listOf("airplane mode", "flight mode", "एयरप्लेन मोड", "फ्लाइट मोड").any { lower.contains(it) } -> "Airplane mode"
+            else -> null
+        }
+        val asksToToggle = listOf(
+            "turn on", "turn off", "switch on", "switch off", "enable", "disable",
+            "on karo", "off karo", "chalu karo", "band karo", "चालू करो", "बंद करो",
+            "ऑन करो", "ऑफ करो", "चालू", "बंद", "on", "off"
+        ).any { lower.contains(it) }
+        if (controlTarget != null && asksToToggle) {
+            val service = JarvisAccessibilityService.instance
+            return if (service != null) {
+                val opened = service.runVoiceCommand("quick settings")
+                if (opened != null) {
+                    "Quick Settings opened. Tap the $controlTarget tile to change it. Android requires a user-confirmed tile tap for this protected setting."
+                } else {
+                    "Could not open Quick Settings. Please open the notification shade and tap $controlTarget."
+                }
+            } else {
+                "Please enable JARVIS Accessibility permission, then say this command again. Android does not allow JARVIS to change $controlTarget silently."
+            }
+        }
         val cameraPhrases = listOf(
             "open lens", "open camera lens", "open camera", "take a photo", "scan text", "read text with camera",
             "lens kholo", "लेंस खोलो", "लेंस", "स्कैनर खोलो", "कैमरा से टेक्स्ट पढ़ो", "लिखा हुआ पढ़ो"
