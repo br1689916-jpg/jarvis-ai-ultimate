@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - master
+      - integration/all-branches-feature-audit
 
 permissions:
   contents: read
