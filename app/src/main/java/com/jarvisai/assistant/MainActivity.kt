@@ -355,8 +355,10 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             onSettings = { activeTab = "Settings" },
                             onConnectApps = { activeTab = "Connect Apps" },
                             onCreatorHub = { activeTab = "Creator Hub" },
-                            onDashboard = { activeTab = "Dashboard" }
+                            onDashboard = { activeTab = "Dashboard" },
+                            onSearchHub = { activeTab = "Search" }
                         )
+                        "Search" -> SearchHubScreen()
                         "Connect Apps" -> ConnectAppsScreen(
                             onOpenApp = { packageName ->
                                 val launch = context.packageManager.getLaunchIntentForPackage(packageName)
@@ -605,7 +607,8 @@ private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector
 @Composable
 private fun ServicesScreen(
     onYouTube: () -> Unit, onCalendar: () -> Unit, onCreateEvent: () -> Unit, onSettings: () -> Unit,
-    onConnectApps: () -> Unit, onCreatorHub: () -> Unit, onDashboard: () -> Unit
+    onConnectApps: () -> Unit, onCreatorHub: () -> Unit, onDashboard: () -> Unit,
+    onSearchHub: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("SERVICES", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -618,6 +621,7 @@ private fun ServicesScreen(
             QuickAction("Connect Instagram / YouTube", Icons.Default.Link, onConnectApps, Modifier.fillMaxWidth())
             QuickAction("Creator Hub", Icons.Default.VideoLibrary, onCreatorHub, Modifier.fillMaxWidth())
             QuickAction("Device & Privacy Dashboard", Icons.Default.Dashboard, onDashboard, Modifier.fillMaxWidth())
+            QuickAction("Web & Image Search", Icons.Default.Search, onSearchHub, Modifier.fillMaxWidth())
         }
     }
 }
