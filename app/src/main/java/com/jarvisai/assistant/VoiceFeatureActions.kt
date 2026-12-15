@@ -12,7 +12,7 @@ object VoiceFeatureActions {
         val q = raw.trim()
         val lower = q.lowercase(Locale.ROOT)
         val cameraPhrases = listOf(
-            "open lens", "open camera lens", "scan text", "read text with camera",
+            "open lens", "open camera lens", "open camera", "take a photo", "scan text", "read text with camera",
             "lens kholo", "लेंस खोलो", "लेंस", "स्कैनर खोलो", "कैमरा से टेक्स्ट पढ़ो", "लिखा हुआ पढ़ो"
         )
         if (cameraPhrases.any { lower == it }) {
@@ -31,6 +31,21 @@ object VoiceFeatureActions {
                 .putExtra(ImageSearchActivity.EXTRA_QUERY, clean)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return "Opening real image search for $clean."
+        }
+        val youtubePrefixes = listOf(
+            "play song ", "play ", "search youtube for ", "youtube par ",
+            "यूट्यूब पर ", "गाना चलाओ ", "गाना बजाओ "
+        )
+        val youtubePrefix = youtubePrefixes.firstOrNull { lower.startsWith(it) }
+        if (youtubePrefix != null) {
+            val query = q.substring(youtubePrefix.length).trim()
+            if (query.isNotBlank()) {
+                val encoded = URLEncoder.encode(query, "UTF-8")
+                context.startActivity(Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://www.youtube.com/results?search_query=$encoded"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return "YouTube search opened for: $query. Select a result to play."
+            }
         }
         val reminderPatterns = listOf(
             Regex("(?i)^remind me to (.+) in (\\d+) minutes?$"),
