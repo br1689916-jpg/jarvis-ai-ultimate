@@ -1,6 +1,7 @@
 package com.jarvisai.assistant
 
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -36,6 +37,85 @@ object AiEngine {
         request(provider, key, model, endpoint, history, prompt, imageBase64)
     } catch (e: Exception) {
         "ERROR: ${safeError(e)}"
+    }
+
+    fun analyzeGeminiImage(key: String, model: String, imageDataUrl: String, prompt: String): String {
+        require(key.isNotBlank()) { "Gemini API key is empty. Open Settings and save your key." }
+        val prefix = "data:image/jpeg;base64,"
+        require(imageDataUrl.startsWith(prefix)) { "Invalid image data." }
+        val encoded = imageDataUrl.removePrefix(prefix)
+        val parts = JSONArray()
+            .put(JSONObject().put("text", prompt))
+            .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", encoded)))
+        val body = JSONObject().put("contents", JSONArray().put(
+            JSONObject().put("role", "user").put("parts", parts)
+        )).put("generationConfig", JSONObject().put("temperature", 0.2).put("maxOutputTokens", 2200))
+        val request = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            .header("x-goog-api-key", key).header("Accept", "application/json")
+            .post(body.toString().toRequestBody(jsonType)).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(providerError(response.code, raw))
+            val outputParts = JSONObject(raw).getJSONArray("candidates").getJSONObject(0)
+                .getJSONObject("content").getJSONArray("parts")
+            val answer = (0 until outputParts.length()).mapNotNull { i ->
+                outputParts.optJSONObject(i)?.optString("text")?.takeIf { it.isNotBlank() }
+            }.joinToString("\n").trim()
+            if (answer.isBlank()) throw IllegalStateException("Gemini vision returned an empty answer.")
+            return answer
+        }
+    }
+
+    fun analyzeGroqImage(key: String, imageDataUrl: String, prompt: String): String {
+        require(key.isNotBlank()) { "Groq API key is empty. Open Settings and save your key." }
+        require(imageDataUrl.startsWith("data:image/jpeg;base64,")) { "Invalid image data." }
+        val content = JSONArray()
+            .put(JSONObject().put("type", "text").put("text", prompt))
+            .put(JSONObject().put("type", "image_url")
+                .put("image_url", JSONObject().put("url", imageDataUrl)))
+        val body = JSONObject()
+            .put("model", "qwen/qwen3.8-27b")
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+            .put("temperature", 0.2)
+            .put("max_completion_tokens", 1800)
+        val request = Request.Builder()
+            .url("https://api.groq.com/openai/v1/chat/completions")
+            .header("Authorization", "Bearer " + key)
+            .header("Accept", "application/json")
+            .post(body.toString().toRequestBody(jsonType)).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException(providerError(response.code, raw))
+            val answer = JSONObject(raw).getJSONArray("choices").getJSONObject(0)
+                .getJSONObject("message").optString("content").trim()
+            if (answer.isBlank()) throw IllegalStateException("Vision model returned an empty answer.")
+            return answer
+        }
+    }
+
+    fun searchBrave(key: String, query: String): String {
+        require(key.isNotBlank()) { "Brave Search API key is not configured." }
+        val url = "https://api.search.brave.com/res/v1/web/search".toHttpUrlOrNull()!!
+            .newBuilder().addQueryParameter("q", query.take(400))
+            .addQueryParameter("count", "6").addQueryParameter("safesearch", "moderate").build()
+        val request = Request.Builder().url(url)
+            .header("X-Subscription-Token", key)
+            .header("Accept", "application/json").get().build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw IllegalStateException("Web search failed (HTTP ${response.code}).")
+            val results = JSONObject(raw).optJSONObject("web")?.optJSONArray("results")
+                ?: return "No web search results were returned."
+            val items = (0 until minOf(results.length(), 6)).mapNotNull { i ->
+                val item = results.optJSONObject(i) ?: return@mapNotNull null
+                val title = item.optString("title").take(180)
+                val description = item.optString("description").take(500)
+                val link = item.optString("url").take(500)
+                if (title.isBlank() || link.isBlank()) null else "- $title\n  $description\n  Source: $link"
+            }
+            return if (items.isEmpty()) "No useful web search results were found." else items.joinToString("\n")
+        }
     }
 
     private fun executeWithRetry(request: Request): String {
