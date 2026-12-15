@@ -51,13 +51,19 @@ object VoiceFeatureActions {
         val imageIntent = listOf("image", "images", "photo", "picture", "pics", "tasveer", "तस्वीर", "फोटो", "चित्र", "इमेज")
             .any { lower.contains(it) }
         val imageRequest = listOf(
-            "bhejo", "bhej", "dikhao", "dikha", "show", "send", "chahiye", "want", "do",
-            "भेजो", "भेज", "दिखाओ", "दिखा", "चाहिए", "दो"
+            "bhejo", "bhej", "dikhao", "dikha", "show", "send", "find", "search", "give",
+            "chahiye", "want", "do", "mujhe", "भेजो", "भेज", "दिखाओ", "दिखा", "चाहिए", "दो"
         ).any { lower.contains(it) } ||
-            listOf("ka image", "ki image", "का इमेज", "की इमेज", "का फोटो", "की फोटो").any { lower.contains(it) }
+            listOf(
+                "ka image", "ki image", "का इमेज", "की इमेज", "का फोटो", "की फोटो",
+                "image of", "image for", "photo of", "photo for", "picture of", "picture for",
+                "bike image", "car image", "person image", "place image", "animal image"
+            ).any { lower.contains(it) }
         if (imageIntent && imageRequest) {
-            val clean = q.replace(Regex("(?i)\\b(please|send me|show me|bhej do|bhejo|bhej|dikha do|dikhao|dikha|chahiye|image|images|photo|picture|pics)\\b"), " ")
-                .replace(Regex("\\s+"), " ").trim().ifBlank { q }
+            val clean = q.replace(
+                Regex("(?i)\\b(please|send me|show me|find|search|give|mujhe|me|bhej do|bhejo|bhej|dikha do|dikhao|dikha|chahiye|image|images|photo|photos|picture|pictures|pics|tasveer|of|for|the|a|an|ki|ka|ke)\\b"),
+                " "
+            ).replace(Regex("\\s+"), " ").trim().ifBlank { q }
             context.startActivity(Intent(context, ImageSearchActivity::class.java)
                 .putExtra(ImageSearchActivity.EXTRA_QUERY, clean)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
