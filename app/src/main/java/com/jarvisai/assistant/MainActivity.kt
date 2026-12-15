@@ -303,7 +303,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (activeTab) {
                         "Settings" -> SettingsScreen(
-                            provider, { provider = it; store.put("provider", it); apiKey = store.get("apiKey_$it", ""); endpoint = store.get("endpoint_$it", ""); model = store.get("model_$it", defaultModel(it)) },
+                            store, provider, { provider = it; store.put("provider", it); apiKey = store.get("apiKey_$it", ""); endpoint = store.get("endpoint_$it", ""); model = store.get("model_$it", defaultModel(it)) },
                             apiKey, { apiKey = it; store.put("apiKey_$provider", it) },
                             model, { model = it; store.put("model_$provider", it) },
                             endpoint, { endpoint = it; store.put("endpoint_$provider", it) },
@@ -734,6 +734,7 @@ private fun AiToolsScreen(onPrompt: (String) -> Unit) {
 
 @Composable
 private fun SettingsScreen(
+    store: SecureStore,
     provider: String, setProvider: (String) -> Unit,
     apiKey: String, setApiKey: (String) -> Unit,
     model: String, setModel: (String) -> Unit,
@@ -748,6 +749,7 @@ private fun SettingsScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("AI CONFIGURATION", color = Cyan, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         SettingsPanel(provider, setProvider, apiKey, setApiKey, model, setModel, endpoint, setEndpoint, testResult, onTest, busy)
+        FeatureApiSettingsPanel(store)
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             var languageExpanded by remember { mutableStateOf(false) }
             Text("VOICE LANGUAGE", color = Cyan, fontWeight = FontWeight.Bold)
