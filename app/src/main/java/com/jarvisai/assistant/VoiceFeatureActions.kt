@@ -1,0 +1,56 @@
+package com.jarvisai.assistant
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import java.net.URLEncoder
+import java.util.Locale
+
+/** Exact spoken shortcuts. Reminders reuse the app's single ReminderManager. */
+object VoiceFeatureActions {
+    fun handle(context: Context, store: SecureStore, raw: String): String? {
+        val q = raw.trim()
+        val lower = q.lowercase(Locale.ROOT)
+        val cameraPhrases = listOf(
+            "open lens", "open camera lens", "scan text", "read text with camera",
+            "lens kholo", "लेंस खोलो", "लेंस", "स्कैनर खोलो", "कैमरा से टेक्स्ट पढ़ो", "लिखा हुआ पढ़ो"
+        )
+        if (cameraPhrases.any { lower == it }) {
+            context.startActivity(Intent(context, CameraOcrActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return "JARVIS Lens opened. Take a photo to read and solve the page."
+        }
+        val imageIntent = listOf("image", "images", "photo", "picture", "pics", "tasveer", "तस्वीर", "फोटो", "चित्र", "इमेज")
+            .any { lower.contains(it) }
+        val imageRequest = listOf("bhejo", "bhej", "dikhao", "dikha", "show", "send", "chahiye", "want", "भेजो", "दिखाओ", "चाहिए")
+            .any { lower.contains(it) } || lower.contains("ka image") || lower.contains("ki image") ||
+            lower.contains("का फोटो") || lower.contains("की फोटो")
+        if (imageIntent && imageRequest) {
+            val clean = q.replace(Regex("(?i)\\b(please|send me|show me|bhej do|bhejo|bhej|dikha do|dikhao|dikha|chahiye|image|images|photo|picture|pics)\\b"), " ")
+                .replace(Regex("\\s+"), " ").trim().ifBlank { q }
+            context.startActivity(Intent(context, ImageSearchActivity::class.java)
+                .putExtra(ImageSearchActivity.EXTRA_QUERY, clean)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return "Opening real image search for $clean."
+        }
+        val reminderPatterns = listOf(
+            Regex("(?i)^remind me to (.+) in (\\d+) minutes?$"),
+            Regex("(?i)^remind me to (.+) in (\\d+) hours?$"),
+            Regex("(?i)^(.+?) yaad dilana (\\d+) minute baad$"),
+            Regex("^(.+?) याद दिलाना (\\d+) मिनट बाद$")
+        )
+        reminderPatterns.forEachIndexed { index, pattern ->
+            val match = pattern.matchEntire(q) ?: return@forEachIndexed
+            val title = match.groupValues[1].trim()
+            val amount = match.groupValues[2].toLongOrNull() ?: return "Please say a valid reminder time."
+            val minutes = if (index == 1) amount * 60L else amount
+            if (minutes !in 1L..525600 || title.isBlank()) return "Reminder time must be between 1 minute and 365 days."
+            return try {
+                ReminderManager.schedule(context, store, title, minutes)
+                "Reminder set for $title in $minutes minutes."
+            } catch (e: Exception) {
+                "Could not save reminder: " + (e.message ?: "please try again")
+            }
+        }
+        return null
+    }
+}
