@@ -140,6 +140,19 @@ object AiEngine {
         throw lastFailure ?: IllegalStateException("Request failed after retries")
     }
 
+    private fun providerError(code: Int, raw: String): String {
+        val detail = runCatching {
+            JSONObject(raw).optJSONObject("error")?.optString("message").orEmpty()
+        }.getOrDefault("").take(220)
+        val generic = when (code) {
+            401, 403 -> "Authentication failed. Check API key and provider permissions."
+            429 -> "Provider rate limit reached. Wait and retry."
+            in 500..599 -> "AI provider is temporarily unavailable."
+            else -> "AI provider returned HTTP $code."
+        }
+        return if (detail.isBlank()) generic else "$generic $detail"
+    }
+
     private fun safeError(error: Exception): String {
         val message = error.message.orEmpty()
         return when {
