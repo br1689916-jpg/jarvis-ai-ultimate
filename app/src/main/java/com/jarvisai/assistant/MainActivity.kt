@@ -384,7 +384,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                                 status = "REMINDER CANCELLED"
                             }
                         )
-                        "Lens" -> JarvisLensScreen(
+                        "Lens" -> JarvisLensCombinedScreen(
                             onAsk = { activeTab = "Home"; submitPrompt(it) },
                             onAskImage = { prompt, image -> activeTab = "Home"; submitImagePrompt(prompt, image) }
                         )
