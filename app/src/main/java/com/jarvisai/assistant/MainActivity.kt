@@ -73,9 +73,10 @@ class MainActivity : ComponentActivity() {
         tts = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 // Lower pitch and slightly slower rate for a deeper, boy-like JARVIS voice.
-                tts.setLanguage(Locale("hi", "IN"))
-                tts.setPitch(0.82f)
-                tts.setSpeechRate(0.92f)
+                val voiceSettings = SecureStore(this)
+                tts.setLanguage(Locale.forLanguageTag(voiceSettings.get("speech_language", "hi-IN")))
+                tts.setPitch(voiceSettings.get("speech_pitch", "0.82").toFloatOrNull()?.coerceIn(0.65f, 1.25f) ?: 0.82f)
+                tts.setSpeechRate(voiceSettings.get("speech_rate", "0.92").toFloatOrNull()?.coerceIn(0.5f, 1.5f) ?: 0.92f)
             }
         }
         val store = try {
@@ -108,10 +109,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             LoginGate(store) {
             JarvisApp(store = store, speak = { text ->
-                val selectedLanguage = store.get("voiceLanguage", "Hindi")
-                tts.language = Locale.forLanguageTag(if (selectedLanguage == "English") "en-IN" else "hi-IN")
-                tts.setPitch(0.82f)
-                tts.setSpeechRate(0.92f)
+                tts.language = Locale.forLanguageTag(store.get("speech_language", "hi-IN"))
+                tts.setPitch(store.get("speech_pitch", "0.82").toFloatOrNull()?.coerceIn(0.65f, 1.25f) ?: 0.82f)
+                tts.setSpeechRate(store.get("speech_rate", "0.92").toFloatOrNull()?.coerceIn(0.5f, 1.5f) ?: 0.92f)
                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
             })
             }
