@@ -36,8 +36,8 @@ fun LoginGate(store: SecureStore, content: @Composable () -> Unit) {
                 Button(onClick = {
                     if (password.length < 8) error = "Password must contain at least 8 characters"
                     else if (setup) {
-                        val saved = store.put("login_password_sha256", hashPassword(password))
-                        if (saved) unlocked = true else error = "Secure storage unavailable. Password not saved."
+                        store.put("login_password_sha256", hashPassword(password))
+                        unlocked = true
                     } else if (hashPassword(password) == savedHash) unlocked = true
                     else { password = ""; error = "Incorrect password" }
                 }, modifier = Modifier.fillMaxWidth()) {
