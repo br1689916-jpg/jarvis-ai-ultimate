@@ -23,7 +23,7 @@ exports.socialIntegrationStatus = onRequest(
       return;
     }
     const authorization = req.get('authorization') || '';
-    const match = authorization.match(/^Bearer\\s+(.+)$/i);
+    const match = authorization.match(/^Bearer\s+(.+)$/i);
     if (!match) {
       res.status(401).json({ error: 'authentication_required' });
       return;
