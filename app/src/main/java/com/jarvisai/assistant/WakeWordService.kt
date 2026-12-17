@@ -89,9 +89,8 @@ class WakeWordService : Service() {
                     android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             } else startForeground(NOTIFICATION_ID, n)
 
-            // Show the floating assistant as soon as the user enables Home Screen mode.
-            // Do not wait for the wake-word model to detect "Hey Jarvis".
-            showOverlay("JARVIS ready • Say Hey Jarvis or tap TALK")
+            // Keep the floating assistant hidden while waiting for the wake word.
+            // The overlay is shown only after "Hey Jarvis" is detected below.
 
             detector = OpenWakeWord.Builder(this)
                 .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
