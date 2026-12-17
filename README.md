@@ -57,3 +57,8 @@ GitHub Actions uploads an artifact named `JARVIS-AI-debug-APK`. A successful bui
 - Production backend, public privacy policy and release compliance review
 
 Do not treat a successful CI compile as proof of device-level functionality. Test API calls, vision-model compatibility, camera capture, permissions, wake word, overlay, notification stop, Accessibility and battery behavior on the target phone before relying on it.
+
+
+## Candidate APK build
+
+This branch is an integration candidate, not a claim that every feature branch is complete. The Hey JARVIS floating overlay is intentionally created only after wake-word detection; the background listening notification remains visible while the microphone service is active. Validate all features on a physical device before release.
