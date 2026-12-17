@@ -118,9 +118,8 @@ class WakeWordService : Service() {
             return
         }
         try {
-            // Show the floating assistant as soon as the user enables Home Screen mode.
-            // Do not wait for the wake-word model to detect "Hey Jarvis".
-            showOverlay("JARVIS ready • Say Hey Jarvis or tap TALK")
+            // Keep the screen clear while listening. The floating assistant appears
+            // only after OpenWakeWord detects the Hey JARVIS wake phrase.
 
             detector = OpenWakeWord.Builder(this)
                 .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
