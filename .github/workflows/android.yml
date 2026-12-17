@@ -10,6 +10,7 @@ on:
       - main
       - master
       - integration/all-branches-feature-audit
+      - integration/build306-all14-preserve
 
 permissions:
   contents: read
