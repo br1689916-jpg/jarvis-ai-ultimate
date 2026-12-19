@@ -1,4 +1,5 @@
 name: Build JARVIS Android APK
+# Ads-enabled branch is built from the preserved Build 312 baseline.
 
 on:
   workflow_dispatch:
