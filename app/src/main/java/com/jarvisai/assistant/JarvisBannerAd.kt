@@ -16,7 +16,7 @@ fun JarvisBannerAd() {
     val context = LocalContext.current
     val adView = remember(context) {
         AdView(context).apply {
-            adUnitId = "ca-app-pub-3940256099942544/9214589741"
+            adUnitId = "ca-app-pub-8706918927621998/7932518104"
             setAdSize(AdSize.BANNER)
             loadAd(AdRequest.Builder().build())
         }
