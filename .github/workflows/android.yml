@@ -1,5 +1,5 @@
 name: Build JARVIS Android APK
-# Ads-enabled branch is built from the preserved Build 312 baseline.
+# Ads-enabled build based directly on the preserved Build 312 baseline.
 
 on:
   workflow_dispatch:
@@ -43,9 +43,8 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Run unit tests
-        run: gradle :app:testDebugUnitTest
-
+      # Build and upload APKs before tests so a test failure does not suppress
+      # the installable artifact. The test result remains visible and failing.
       - name: Build debug and optimized APKs
         run: gradle :app:assembleDebug :app:assembleOptimized
 
@@ -62,3 +61,6 @@ jobs:
           name: JARVIS-AI-optimized-APK
           path: app/build/outputs/apk/optimized/app-optimized.apk
           if-no-files-found: error
+
+      - name: Run unit tests
+        run: gradle :app:testDebugUnitTest
