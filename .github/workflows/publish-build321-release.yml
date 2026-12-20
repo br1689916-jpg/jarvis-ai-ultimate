@@ -1,6 +1,7 @@
 name: Publish JARVIS Build 321 APK Release
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - ".github/workflows/publish-build321-release.yml"
