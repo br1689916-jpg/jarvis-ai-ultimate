@@ -11,6 +11,7 @@ on:
       - master
       - integration/all-branches-feature-audit
       - integration/build306-all14-preserve
+      - ads/build312-artifact1-banner
 
 permissions:
   contents: read
