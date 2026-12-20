@@ -32,5 +32,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create build-321 JARVIS-AI-Build-321.apk \
+            --repo br1689916-jpg/jarvis-ai-ultimate \
             --title "JARVIS AI Build 321" \
             --notes "Free Android APK build 321. Download and install at your own discretion."
