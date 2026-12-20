@@ -1,0 +1,36 @@
+name: Publish JARVIS Build 321 APK Release
+
+on:
+  push:
+    paths:
+      - ".github/workflows/publish-build321-release.yml"
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download optimized APK artifact from Build 321
+        uses: actions/download-artifact@v4
+        with:
+          name: JARVIS-AI-optimized-APK
+          path: apk
+          repository: br1689916-jpg/jarvis-ai-ultimate
+          run-id: 50591553390
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Rename APK
+        shell: bash
+        run: |
+          APK="$(find apk -type f -name '*.apk' | head -n 1)"
+          test -n "$APK"
+          cp "$APK" JARVIS-AI-Build-321.apk
+      - name: Publish public release download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create build-321 JARVIS-AI-Build-321.apk \
+            --title "JARVIS AI Build 321" \
+            --notes "Free Android APK build 321. Download and install at your own discretion."
