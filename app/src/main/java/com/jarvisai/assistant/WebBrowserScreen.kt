@@ -12,11 +12,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun WebBrowserScreen() {
+fun WebBrowserScreen(onAskPage: (String) -> Unit) {
     var address by remember { mutableStateOf("https://www.google.com") }
     var currentUrl by remember { mutableStateOf("https://www.google.com") }
     var refresh by remember { mutableIntStateOf(0) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var pageText by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("JARVIS UNIVERSAL WEBSITE BROWSER", color = Color(0xFF12D9FF), style = MaterialTheme.typography.titleMedium)
@@ -42,6 +43,7 @@ fun WebBrowserScreen() {
             OutlinedButton(onClick = { if (webView?.canGoBack() == true) webView?.goBack() }) { Text("Back") }
             OutlinedButton(onClick = { if (webView?.canGoForward() == true) webView?.goForward() }) { Text("Forward") }
             OutlinedButton(onClick = { webView?.reload() }) { Text("Reload") }
+            Button(onClick = { if (pageText.isNotBlank()) onAskPage(pageText) }, enabled = pageText.isNotBlank()) { Text("Ask JARVIS") }
         }
         key(refresh) {
             AndroidView(
@@ -55,6 +57,9 @@ fun WebBrowserScreen() {
                                 if (!url.isNullOrBlank()) {
                                     currentUrl = url
                                     address = url
+                                }
+                                view.evaluateJavascript("(function(){return document.body ? document.body.innerText : '';})();") { result ->
+                                    pageText = runCatching { org.json.JSONArray().put(result).getString(0).take(18000) }.getOrDefault("")
                                 }
                             }
                         }
