@@ -13,6 +13,7 @@ on:
       - integration/all-branches-feature-audit
       - integration/build306-all14-preserve
       - ads/build312-free-banner
+      - feature/build313-chat-copy-tts-attachments
 
 permissions:
   contents: read
