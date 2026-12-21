@@ -7,6 +7,9 @@ import org.json.JSONObject
 import android.Manifest
 import android.os.Build
 import android.content.pm.PackageManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.provider.Settings
 import android.content.Intent
 import android.net.Uri
@@ -110,7 +113,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             LoginGate(store) {
-            JarvisApp(store = store, speak = { text ->
+            JarvisApp(store = store, stopSpeech = { tts.stop() }, speak = { text ->
                 tts.language = Locale.forLanguageTag(store.get("speech_language", "hi-IN"))
                 tts.setPitch(store.get("speech_pitch", "0.82").toFloatOrNull()?.coerceIn(0.65f, 1.25f) ?: 0.82f)
                 tts.setSpeechRate(store.get("speech_rate", "0.92").toFloatOrNull()?.coerceIn(0.5f, 1.5f) ?: 0.92f)
@@ -127,7 +130,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
+private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var provider by remember { mutableStateOf(store.get("provider", "Gemini")) }
@@ -181,6 +184,13 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var memoryNotes by remember { mutableStateOf(PersonalMemory.load(store)) }
     var testResult by remember { mutableStateOf("") }
     var activeTab by remember { mutableStateOf("Home") }
+    var pendingAttachment by remember { mutableStateOf<Uri?>(null) }
+    var attachmentLabel by remember { mutableStateOf("") }
+    var showAttachMenu by remember { mutableStateOf(false) }
+    var speakMessage by remember { mutableStateOf("") }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { pendingAttachment = uri; attachmentLabel = "Photo selected" } }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { pendingAttachment = uri; attachmentLabel = "Video selected (metadata only)" } }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { pendingAttachment = uri; attachmentLabel = "File selected" } }
     var reminderItems by remember { mutableStateOf(ReminderManager.load(store)) }
     var pendingReminder by remember { mutableStateOf<Pair<String, Long>?>(null) }
     val notificationPermission = rememberLauncherForActivityResult(
@@ -327,7 +337,25 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         }
     }
 
-    fun sendMessage() = submitPrompt(message)
+    fun sendMessage() {
+        val uri = pendingAttachment
+        if (uri == null) { submitPrompt(message); return }
+        val promptText = message.ifBlank { "Please analyze this attachment and explain its contents." }
+        val mime = context.contentResolver.getType(uri).orEmpty()
+        try {
+            if (mime.startsWith("image/")) {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("Could not read selected image")
+                val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                pendingAttachment = null; attachmentLabel = ""
+                submitImagePrompt(promptText, encoded)
+            } else {
+                val detail = if (mime.startsWith("text/") || mime.contains("json") || mime.contains("xml")) context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(12000) }.orEmpty() else ""
+                val note = if (mime.startsWith("video/")) "Video selected. This version can attach it but does not yet extract video frames or audio." else if (detail.isNotBlank()) "ATTACHED FILE CONTENT ($mime):\n$detail" else "File selected (MIME type: $mime). This version does not yet extract this file format."
+                pendingAttachment = null; attachmentLabel = ""
+                submitPrompt("$promptText\n\n$note")
+            }
+        } catch (error: Exception) { status = "ATTACHMENT ERROR: " + (error.message ?: "Could not read file") }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Cyan, secondary = Blue, background = Navy, surface = Panel,
@@ -402,6 +430,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             onCreatorHub = { activeTab = "Creator Hub" },
                             onDashboard = { activeTab = "Dashboard" },
                             onSearchHub = { activeTab = "Search" },
+                            onWebBrowser = { activeTab = "Web Browser" },
                             onDeviceControls = {
                                 val service = JarvisAccessibilityService.instance
                                 if (service != null) {
@@ -413,6 +442,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             }
                         )
                         "Search" -> SearchHubScreen()
+                        "Web Browser" -> WebBrowserScreen()
                         "Connect Apps" -> ConnectAppsScreen(
                             onOpenApp = { packageName ->
                                 val launch = context.packageManager.getLaunchIntentForPackage(packageName)
@@ -459,7 +489,12 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                 }
 
                 if (activeTab != "Settings") {
-                    ChatComposer(message, { message = it }, { startListening() }, { sendMessage() }, busy)
+                    ChatComposer(message, { message = it }, { startListening() }, { sendMessage() }, busy, attachmentLabel, { showAttachMenu = true })
+                    if (showAttachMenu) {
+                        AlertDialog(onDismissRequest = { showAttachMenu = false }, title = { Text("Attach to JARVIS") },
+                            text = { Column { TextButton(onClick = { showAttachMenu = false; imagePicker.launch("image/*") }) { Text("Photo / Image") }; TextButton(onClick = { showAttachMenu = false; videoPicker.launch("video/*") }) { Text("Video") }; TextButton(onClick = { showAttachMenu = false; filePicker.launch(arrayOf("*/*")) }) { Text("File / Document") } } },
+                            confirmButton = { TextButton(onClick = { showAttachMenu = false }) { Text("CLOSE") } })
+                    }
                 }
                 JarvisBannerAd()
                 BottomNavigation(activeTab = activeTab, onSelect = { activeTab = it })
@@ -667,7 +702,7 @@ private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector
 private fun ServicesScreen(
     onYouTube: () -> Unit, onCalendar: () -> Unit, onCreateEvent: () -> Unit, onSettings: () -> Unit,
     onConnectApps: () -> Unit, onCreatorHub: () -> Unit, onDashboard: () -> Unit,
-    onSearchHub: () -> Unit, onDeviceControls: () -> Unit
+    onSearchHub: () -> Unit, onWebBrowser: () -> Unit, onDeviceControls: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("SERVICES", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -681,6 +716,7 @@ private fun ServicesScreen(
             QuickAction("Creator Hub", Icons.Default.VideoLibrary, onCreatorHub, Modifier.fillMaxWidth())
             QuickAction("Device & Privacy Dashboard", Icons.Default.Dashboard, onDashboard, Modifier.fillMaxWidth())
             QuickAction("Web & Image Search", Icons.Default.Search, onSearchHub, Modifier.fillMaxWidth())
+            QuickAction("Universal Website Browser", Icons.Default.Language, onWebBrowser, Modifier.fillMaxWidth())
             QuickAction("Network Controls • Data / Wi-Fi / Hotspot / Airplane", Icons.Default.Wifi, onDeviceControls, Modifier.fillMaxWidth())
             Text("Android may require you to tap the requested tile in Quick Settings. JARVIS never changes these protected settings silently.", color = Muted, fontSize = 10.sp)
         }
@@ -911,15 +947,15 @@ private fun SettingsPanel(
 }
 
 @Composable
-private fun ChatComposer(message: String, onMessage: (String) -> Unit, onMic: () -> Unit, onSend: () -> Unit, busy: Boolean) {
+private fun ChatComposer(message: String, onMessage: (String) -> Unit, onMic: () -> Unit, onSend: () -> Unit, busy: Boolean, attachmentLabel: String, onAttach: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 5.dp).background(Panel, RoundedCornerShape(28.dp)).border(1.dp, Cyan.copy(alpha = 0.65f), RoundedCornerShape(28.dp)).padding(start = 13.dp, end = 5.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.Circle, contentDescription = null, tint = Cyan, modifier = Modifier.size(12.dp))
+        IconButton(onClick = onAttach) { Icon(Icons.Default.Add, contentDescription = "Attach photo, video or file", tint = Cyan) }
         OutlinedTextField(
             value = message, onValueChange = onMessage, modifier = Modifier.weight(1f),
-            placeholder = { Text("Ask anything...", color = Muted, fontSize = 13.sp) },
+            placeholder = { Text(if (attachmentLabel.isBlank()) "Ask anything..." else attachmentLabel, color = Muted, fontSize = 13.sp) },
             singleLine = true, shape = RoundedCornerShape(24.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
