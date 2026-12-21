@@ -479,6 +479,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
                         )
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
+                            onSpeak = { speakMessage = it; speak(it) }, onStopSpeech = { speakMessage = ""; stopSpeech() },
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
                             onCalendar = {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)) }
@@ -545,8 +546,9 @@ private fun CoreLogo() {
 @Composable
 private fun HomeScreen(
     provider: String, status: String, busy: Boolean, messages: List<ChatLine>,
-    onYouTube: () -> Unit, onCalendar: () -> Unit
+    onYouTube: () -> Unit, onCalendar: () -> Unit, onSpeak: (String) -> Unit, onStopSpeech: () -> Unit
 ) {
+    val context = LocalContext.current
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -602,6 +604,16 @@ private fun HomeScreen(
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text(line.who, color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(line.text, color = WhiteBlue, fontSize = 12.sp)
+                    if (line.who == "JARVIS") {
+                        Row {
+                            TextButton(onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("JARVIS answer", line.text))
+                            }) { Icon(Icons.Default.ContentCopy, null); Text("Copy") }
+                            TextButton(onClick = { onSpeak(line.text) }) { Icon(Icons.Default.VolumeUp, null); Text("Speak") }
+                            TextButton(onClick = onStopSpeech) { Icon(Icons.Default.Stop, null); Text("Stop") }
+                        }
+                    }
                 }
                 Divider(color = Line)
             }
