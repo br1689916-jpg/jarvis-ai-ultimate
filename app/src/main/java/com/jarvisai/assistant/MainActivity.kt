@@ -452,7 +452,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
                             }
                         )
                         "Search" -> SearchHubScreen()
-                        "Web Browser" -> WebBrowserScreen(onAskPage = { page -> activeTab = "Home"; submitPrompt("Analyze this website page and help me with it:\n\n$page") })
+                        "Web Browser" -> WebsiteBrowserScreen(onAskPage = { page -> activeTab = "Home"; submitPrompt("Analyze this website page and help me with it:\n\n$page") })
                         "Connect Apps" -> ConnectAppsScreen(
                             onOpenApp = { packageName ->
                                 val launch = context.packageManager.getLaunchIntentForPackage(packageName)
