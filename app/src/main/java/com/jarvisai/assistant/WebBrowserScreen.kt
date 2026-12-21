@@ -59,7 +59,7 @@ fun WebBrowserScreen(onAskPage: (String) -> Unit) {
                                     address = url
                                 }
                                 view.evaluateJavascript("(function(){return document.body ? document.body.innerText : '';})();") { result ->
-                                    pageText = runCatching { org.json.JSONArray().put(result).getString(0).take(18000) }.getOrDefault("")
+                                    pageText = runCatching { org.json.JSONArray("[$result]").getString(0).take(18000) }.getOrDefault("")
                                 }
                             }
                         }
