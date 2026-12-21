@@ -484,7 +484,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
                         )
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
-                            onSpeak = { speakMessage = it; speak(it) }, onStopSpeech = { speakMessage = ""; stopSpeech() },
+                            speakingText = speakMessage, onSpeak = { speakMessage = it; speak(it) }, onStopSpeech = { speakMessage = ""; stopSpeech() },
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
                             onCalendar = {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)) }
@@ -551,7 +551,7 @@ private fun CoreLogo() {
 @Composable
 private fun HomeScreen(
     provider: String, status: String, busy: Boolean, messages: List<ChatLine>,
-    onYouTube: () -> Unit, onCalendar: () -> Unit, onSpeak: (String) -> Unit, onStopSpeech: () -> Unit
+    onYouTube: () -> Unit, onCalendar: () -> Unit, speakingText: String, onSpeak: (String) -> Unit, onStopSpeech: () -> Unit
 ) {
     val context = LocalContext.current
     Column(
@@ -615,8 +615,10 @@ private fun HomeScreen(
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("JARVIS answer", line.text))
                             }) { Icon(Icons.Default.ContentCopy, null); Text("Copy") }
-                            TextButton(onClick = { onSpeak(line.text) }) { Icon(Icons.Default.VolumeUp, null); Text("Speak") }
-                            TextButton(onClick = onStopSpeech) { Icon(Icons.Default.Stop, null); Text("Stop") }
+                            TextButton(onClick = { if (speakingText == line.text) onStopSpeech() else onSpeak(line.text) }) {
+                                Icon(if (speakingText == line.text) Icons.Default.Stop else Icons.Default.VolumeUp, null)
+                                Text(if (speakingText == line.text) "Stop" else "Speak")
+                            }
                         }
                     }
                 }
