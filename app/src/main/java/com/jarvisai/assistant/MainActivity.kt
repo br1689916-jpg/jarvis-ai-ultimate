@@ -10,6 +10,12 @@ import android.content.pm.PackageManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfRenderer
+import android.media.MediaMetadataRetriever
+import android.os.ParcelFileDescriptor
+import java.io.ByteArrayOutputStream
 import android.provider.Settings
 import android.content.Intent
 import android.net.Uri
@@ -343,15 +349,14 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
         val promptText = message.ifBlank { "Please analyze this attachment and explain its contents." }
         val mime = context.contentResolver.getType(uri).orEmpty()
         try {
-            if (mime.startsWith("image/")) {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("Could not read selected image")
-                val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-                pendingAttachment = null; attachmentLabel = ""
-                submitImagePrompt(promptText, encoded)
+            val payload = extractAttachment(context, uri, mime)
+            pendingAttachment = null
+            attachmentLabel = ""
+            if (!payload.imageBase64.isNullOrBlank()) {
+                val visualPrompt = if (mime.startsWith("video/")) "$promptText (Analyze the representative video frame; audio and full-motion analysis are not available.)" else promptText
+                submitImagePrompt(visualPrompt, payload.imageBase64)
             } else {
-                val detail = if (mime.startsWith("text/") || mime.contains("json") || mime.contains("xml")) context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(12000) }.orEmpty() else ""
-                val note = if (mime.startsWith("video/")) "Video selected. This version can attach it but does not yet extract video frames or audio." else if (detail.isNotBlank()) "ATTACHED FILE CONTENT ($mime):\n$detail" else "File selected (MIME type: $mime). This version does not yet extract this file format."
-                pendingAttachment = null; attachmentLabel = ""
+                val note = if (payload.text.isNotBlank()) "ATTACHED FILE CONTENT ($mime):\n${payload.text}" else "Selected file type ($mime) could not be text-extracted in this version."
                 submitPrompt("$promptText\n\n$note")
             }
         } catch (error: Exception) { status = "ATTACHMENT ERROR: " + (error.message ?: "Could not read file") }
@@ -1011,6 +1016,48 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
             }
         }
     }
+}
+
+private data class AttachmentPayload(val imageBase64: String? = null, val text: String = "")
+
+private fun extractAttachment(context: Context, uri: Uri, mime: String): AttachmentPayload {
+    var bitmap: Bitmap? = null
+    when {
+        mime.startsWith("image/") -> bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        mime.startsWith("video/") -> {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, uri)
+                bitmap = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } finally { retriever.release() }
+        }
+        mime == "application/pdf" -> {
+            val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
+                ?: throw IllegalStateException("Cannot open PDF")
+            descriptor.use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    if (renderer.pageCount > 0) renderer.openPage(0).use { page ->
+                        val scale = minOf(1f, 1600f / maxOf(page.width, page.height))
+                        bitmap = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                        page.render(bitmap!!, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    }
+                }
+            }
+        }
+    }
+    if (bitmap != null) {
+        val source = bitmap!!
+        val scale = minOf(1f, 1600f / maxOf(source.width, source.height))
+        val resized = if (scale < 1f) Bitmap.createScaledBitmap(source, (source.width * scale).toInt().coerceAtLeast(1), (source.height * scale).toInt().coerceAtLeast(1), true) else source
+        val output = ByteArrayOutputStream()
+        resized.compress(Bitmap.CompressFormat.JPEG, 82, output)
+        if (resized !== source) resized.recycle()
+        source.recycle()
+        return AttachmentPayload(android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP))
+    }
+    val isText = mime.startsWith("text/") || mime.contains("json") || mime.contains("xml")
+    val text = if (isText) context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(16000) }.orEmpty() else ""
+    return AttachmentPayload(text = text)
 }
 
 private fun defaultModel(provider: String): String = when (provider) {
