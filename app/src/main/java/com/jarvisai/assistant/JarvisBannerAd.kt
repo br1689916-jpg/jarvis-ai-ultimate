@@ -18,8 +18,8 @@ import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.MobileAds
 
-// Google-provided test banner. Replace with the JARVIS production unit after device validation.
-private const val JARVIS_TEST_BANNER_ID = "ca-app-pub-3940256099942544/6300978111"
+// JARVIS production banner ad unit.
+private const val JARVIS_TEST_BANNER_ID = "ca-app-pub-8706918927621998/7932518104"
 
 @Composable
 fun JarvisBannerAd() {
