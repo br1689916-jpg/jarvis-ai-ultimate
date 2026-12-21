@@ -605,7 +605,7 @@ private fun HomeScreen(
         }
 
         SectionCard(title = "RECENT CONVERSATION", icon = Icons.Default.Forum) {
-            messages.takeLast(3).forEach { line ->
+            messages.forEach { line ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text(line.who, color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(line.text, color = WhiteBlue, fontSize = 12.sp)
