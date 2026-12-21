@@ -12,6 +12,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.provider.OpenableColumns
+import java.util.zip.ZipInputStream
 import android.graphics.pdf.PdfRenderer
 import android.media.MediaMetadataRetriever
 import android.os.ParcelFileDescriptor
@@ -1030,7 +1035,23 @@ private fun extractAttachment(context: Context, uri: Uri, mime: String): Attachm
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(context, uri)
-                bitmap = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                val durationUs = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000L
+                val times = if (durationUs > 0L) listOf(0L, durationUs / 3L, durationUs * 2L / 3L, (durationUs - 1L).coerceAtLeast(0L)) else listOf(0L)
+                val frames = times.distinct().mapNotNull { retriever.getFrameAtTime(it, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }
+                if (frames.isNotEmpty()) {
+                    val cellW = 640; val cellH = 360
+                    val rows = if (frames.size > 2) 2 else 1
+                    val sheet = Bitmap.createBitmap(cellW * 2, cellH * rows, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(sheet)
+                    val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+                    frames.forEachIndexed { index, frame ->
+                        val left = (index % 2) * cellW
+                        val top = (index / 2) * cellH
+                        canvas.drawBitmap(frame, null, Rect(left, top, left + cellW, top + cellH), paint)
+                        frame.recycle()
+                    }
+                    bitmap = sheet
+                }
             } finally { retriever.release() }
         }
         mime == "application/pdf" -> {
@@ -1057,10 +1078,58 @@ private fun extractAttachment(context: Context, uri: Uri, mime: String): Attachm
         source.recycle()
         return AttachmentPayload(android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP))
     }
-    val isText = mime.startsWith("text/") || mime.contains("json") || mime.contains("xml")
-    val text = if (isText) context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(16000) }.orEmpty() else ""
-    return AttachmentPayload(text = text)
+    val isText = mime.startsWith("text/") || mime.contains("json") || mime.contains("xml") || mime.contains("csv")
+    var text = if (isText) context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(16000) }.orEmpty() else ""
+    if (text.isBlank() && (mime.contains("wordprocessingml") || mime.contains("presentationml") || mime.contains("spreadsheetml"))) {
+        text = extractOfficeDocument(context, uri, mime)
+    }
+    return AttachmentPayload(text = text.take(16000))
 }
+
+private fun extractOfficeDocument(context: Context, uri: Uri, mime: String): String {
+    val entries = linkedMapOf<String, String>()
+    ZipInputStream(context.contentResolver.openInputStream(uri) ?: return "").use { zip ->
+        var entry = zip.nextEntry
+        var total = 0
+        while (entry != null && total < 5_000_000) {
+            if (!entry.isDirectory && entry.name.endsWith(".xml")) {
+                val bytes = zip.readBytes()
+                total += bytes.size
+                if (bytes.size <= 1_000_000) entries[entry.name] = bytes.toString(Charsets.UTF_8)
+            }
+            zip.closeEntry()
+            entry = zip.nextEntry
+        }
+    }
+    fun xmlText(xml: String): String = Regex("<(?:w:t|a:t|t)\\b[^>]*>(.*?)</(?:w:t|a:t|t)>", RegexOption.DOT_MATCHES_ALL)
+        .findAll(xml).joinToString(" ") { decodeXml(it.groupValues[1]) }
+    return when {
+        mime.contains("wordprocessingml") -> entries.filterKeys { it == "word/document.xml" || it.startsWith("word/header") || it.startsWith("word/footer") }.values.joinToString("\\n") { xmlText(it) }
+        mime.contains("presentationml") -> entries.filterKeys { it.startsWith("ppt/slides/slide") }.toSortedMap().values.joinToString("\\n") { xmlText(it) }
+        mime.contains("spreadsheetml") -> {
+            val shared = entries["xl/sharedStrings.xml"]?.let { xml ->
+                Regex("<si\\b[^>]*>(.*?)</si>", RegexOption.DOT_MATCHES_ALL).findAll(xml).map { xmlText(it.groupValues[1]) }.toList()
+            }.orEmpty()
+            entries.filterKeys { it.matches(Regex("xl/worksheets/sheet[0-9]+\\.xml")) }.toSortedMap().values.joinToString("\\n") { xml ->
+                val rows = Regex("<row\\b[^>]*>(.*?)</row>", RegexOption.DOT_MATCHES_ALL).findAll(xml).map { row ->
+                    Regex("<c\\b([^>]*)>(.*?)</c>", RegexOption.DOT_MATCHES_ALL).findAll(row.groupValues[1]).map { cell ->
+                        val attrs = cell.groupValues[1]
+                        val body = cell.groupValues[2]
+                        val index = Regex("<v>([0-9]+)</v>").find(body)?.groupValues?.get(1)?.toIntOrNull()
+                        if (Regex("""t=["']s["']""").containsMatchIn(attrs) && index != null) shared.getOrNull(index).orEmpty()
+                        else xmlText(body).ifBlank { Regex("<v>(.*?)</v>").find(body)?.groupValues?.get(1).orEmpty() }
+                    }.joinToString(" | ")
+                }.joinToString("\\n")
+                rows
+            }
+        }
+        else -> ""
+    }.take(16000)
+}
+
+private fun decodeXml(value: String): String = value
+    .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    .replace("&quot;", "\"").replace("&apos;", "'")
 
 private fun defaultModel(provider: String): String = when (provider) {
     "Gemini" -> "gemini-3.8-flash"
