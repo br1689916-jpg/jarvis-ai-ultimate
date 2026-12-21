@@ -27,7 +27,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun WebsiteBrowserScreen() {
+fun WebsiteBrowserScreen(onAskPage: (String) -> Unit) {
     val context = LocalContext.current
     var address by remember { mutableStateOf("https://www.google.com") }
     var currentUrl by remember { mutableStateOf(address) }
@@ -36,6 +36,7 @@ fun WebsiteBrowserScreen() {
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var pageText by remember { mutableStateOf("") }
 
     fun loadAddress(raw: String) {
         val input = raw.trim()
@@ -88,6 +89,11 @@ fun WebsiteBrowserScreen() {
             }) { Icon(Icons.Default.OpenInBrowser, contentDescription = "Open in external browser") }
         }
         Text(pageTitle, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Button(onClick = { if (pageText.isNotBlank()) onAskPage(pageText) }, enabled = pageText.isNotBlank()) {
+                Text("Ask JARVIS about this page")
+            }
+        }
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -110,6 +116,9 @@ fun WebsiteBrowserScreen() {
                             canGoBack = view.canGoBack()
                             canGoForward = view.canGoForward()
                             if (!url.isNullOrBlank()) { currentUrl = url; address = url }
+                            view.evaluateJavascript("(function(){return document.body ? document.body.innerText : '';})();") { result ->
+                                pageText = runCatching { org.json.JSONArray("[$result]").getString(0).take(18000) }.getOrDefault("")
+                            }
                         }
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                             return request.url.scheme !in listOf("https", "http")
