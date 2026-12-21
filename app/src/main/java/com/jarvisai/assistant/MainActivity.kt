@@ -447,7 +447,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
                             }
                         )
                         "Search" -> SearchHubScreen()
-                        "Web Browser" -> WebBrowserScreen()
+                        "Web Browser" -> WebBrowserScreen(onAskPage = { page -> activeTab = "Home"; submitPrompt("Analyze this website page and help me with it:\n\n$page") })
                         "Connect Apps" -> ConnectAppsScreen(
                             onOpenApp = { packageName ->
                                 val launch = context.packageManager.getLaunchIntentForPackage(packageName)
@@ -980,7 +980,7 @@ private fun ChatComposer(message: String, onMessage: (String) -> Unit, onMic: ()
                 cursorColor = Cyan
             )
         )
-        IconButton(onClick = onSend, enabled = !busy && message.isNotBlank()) {
+        IconButton(onClick = onSend, enabled = !busy && (message.isNotBlank() || attachmentLabel.isNotBlank())) {
             Icon(Icons.Default.Send, contentDescription = "Send", tint = Cyan)
         }
         IconButton(onClick = onMic) {
