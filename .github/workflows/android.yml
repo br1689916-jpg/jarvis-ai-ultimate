@@ -12,6 +12,7 @@ on:
       - integration/all-branches-feature-audit
       - integration/build306-all14-preserve
       - ads/build312-artifact1-banner
+      - fix/build322-admob-banner
 
 permissions:
   contents: read
