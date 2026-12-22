@@ -46,6 +46,7 @@ class WakeWordService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var active = false
+    private var detectorStartFailures = 0
     private var speechLocale = "hi-IN"
 
     override fun onCreate() {
@@ -129,16 +130,28 @@ class WakeWordService : Service() {
             detector?.start {
                 main.post {
                     if (!active) return@post
+                    detectorStartFailures = 0
                     stopDetector()
-                    showOverlay("Hey! I'm listening…")
-                    updateNotification("Hey Jarvis detected • Listening")
+                    // This overlay is shown over the Android launcher/home screen as soon
+                    // as the local Hey JARVIS wake phrase is detected.
+                    showOverlay("Hey! I'm listening… Ask me anything.")
+                    updateNotification("Hey JARVIS detected • Listening")
                     startCommandRecognition()
                 }
             }
+            detectorStartFailures = 0
         } catch (e: Exception) {
             Log.e(TAG, "Wake word startup failed", e)
             stopDetector()
-            updateNotification("Wake word failed to start. Check microphone permission.")
+            detectorStartFailures += 1
+            if (detectorStartFailures <= 3) {
+                val retryDelay = 1500L * detectorStartFailures
+                updateNotification("Wake word startup failed. Retrying (${detectorStartFailures}/3)…")
+                main.postDelayed({ if (active && detector == null) startDetector() }, retryDelay)
+            } else {
+                updateNotification("Wake word could not start. Open JARVIS and check microphone/overlay permissions.")
+                stopEverything()
+            }
         }
     }
 
