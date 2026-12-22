@@ -14,6 +14,7 @@ on:
       - integration/build306-all14-preserve
       - ads/build312-free-banner
       - feature/build313-chat-copy-tts-attachments
+      - feature/build314-attachment-expansion
 
 permissions:
   contents: read
