@@ -28,7 +28,7 @@ object AccessibilityCommandPolicy {
                     type == Character.COMBINING_SPACING_MARK.toInt() ||
                     type == Character.ENCLOSING_MARK.toInt()
             }
-            .replace(Regex("\\s+"), " ")
+            .replace(Regex("\s+"), " ")
             .trim()
         return cleaned.removePrefix("please ").removePrefix("कृपया ").trim()
     }
@@ -48,8 +48,8 @@ object AccessibilityCommandPolicy {
     /** Extracts an explicit text-entry command without normalizing the user's text. */
     fun extractTypeText(raw: String): String? {
         val patterns = listOf(
-            Regex("""^\\s*(?:please\\s+)?type\\s+(.+)$""", RegexOption.IGNORE_CASE),
-            Regex("""^\\s*(?:कृपया\\s*)?(?:टाइप करो|लिखो|लिख दीजिए|लिखें)\\s+(.+)$""")
+            Regex("""^\s*(?:please\s+)?type\s+(.+)$""", RegexOption.IGNORE_CASE),
+            Regex("""^\s*(?:कृपया\s*)?(?:टाइप करो|लिखो|लिख दीजिए|लिखें)\s+(.+)$""")
         )
         return patterns.firstNotNullOfOrNull { pattern ->
             pattern.find(raw)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
