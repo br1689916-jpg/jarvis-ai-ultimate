@@ -200,7 +200,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
     var showAttachMenu by remember { mutableStateOf(false) }
     var speakMessage by remember { mutableStateOf("") }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { pendingAttachment = uri; attachmentLabel = "Photo selected" } }
-    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { pendingAttachment = uri; attachmentLabel = "Video selected (metadata only)" } }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { pendingAttachment = uri; attachmentLabel = "Video selected (sampled frames)" } }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { pendingAttachment = uri; attachmentLabel = "File selected" } }
     var reminderItems by remember { mutableStateOf(ReminderManager.load(store)) }
     var pendingReminder by remember { mutableStateOf<Pair<String, Long>?>(null) }
@@ -353,18 +353,26 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
         if (uri == null) { submitPrompt(message); return }
         val promptText = message.ifBlank { "Please analyze this attachment and explain its contents." }
         val mime = context.contentResolver.getType(uri).orEmpty()
-        try {
-            val payload = extractAttachment(context, uri, mime)
-            pendingAttachment = null
-            attachmentLabel = ""
-            if (!payload.imageBase64.isNullOrBlank()) {
-                val visualPrompt = if (mime.startsWith("video/")) "$promptText (Analyze the representative video frame; audio and full-motion analysis are not available.)" else promptText
-                submitImagePrompt(visualPrompt, payload.imageBase64)
-            } else {
-                val note = if (payload.text.isNotBlank()) "ATTACHED FILE CONTENT ($mime):\n${payload.text}" else "Selected file type ($mime) could not be text-extracted in this version."
-                submitPrompt("$promptText\n\n$note")
+        busy = true
+        status = "READING ATTACHMENT..."
+        scope.launch {
+            try {
+                val payload = withContext(Dispatchers.IO) { extractAttachment(context, uri, mime) }
+                pendingAttachment = null
+                attachmentLabel = ""
+                busy = false
+                if (!payload.imageBase64.isNullOrBlank()) {
+                    val contextNote = payload.note?.let { " $it" }.orEmpty()
+                    submitImagePrompt("$promptText$contextNote", payload.imageBase64)
+                } else {
+                    val note = if (payload.text.isNotBlank()) "ATTACHED FILE CONTENT ($mime):\n${payload.text}" else "Selected file type ($mime) could not be text-extracted in this version."
+                    submitPrompt("$promptText\n\n$note")
+                }
+            } catch (error: Exception) {
+                busy = false
+                status = "ATTACHMENT ERROR: " + (error.message ?: "Could not read file")
             }
-        } catch (error: Exception) { status = "ATTACHMENT ERROR: " + (error.message ?: "Could not read file") }
+        }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
@@ -1025,7 +1033,7 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
     }
 }
 
-private data class AttachmentPayload(val imageBase64: String? = null, val text: String = "")
+private data class AttachmentPayload(val imageBase64: String? = null, val text: String = "", val note: String? = null)
 
 private fun extractAttachment(context: Context, uri: Uri, mime: String): AttachmentPayload {
     var bitmap: Bitmap? = null
@@ -1036,17 +1044,21 @@ private fun extractAttachment(context: Context, uri: Uri, mime: String): Attachm
             try {
                 retriever.setDataSource(context, uri)
                 val durationUs = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000L
-                val times = if (durationUs > 0L) listOf(0L, durationUs / 3L, durationUs * 2L / 3L, (durationUs - 1L).coerceAtLeast(0L)) else listOf(0L)
+                val sampleCount = 6
+                val times = if (durationUs > 0L) (0 until sampleCount).map { index ->
+                    (durationUs - 1L).coerceAtLeast(0L) * index / (sampleCount - 1)
+                } else listOf(0L)
                 val frames = times.distinct().mapNotNull { retriever.getFrameAtTime(it, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }
                 if (frames.isNotEmpty()) {
-                    val cellW = 640; val cellH = 360
-                    val rows = if (frames.size > 2) 2 else 1
-                    val sheet = Bitmap.createBitmap(cellW * 2, cellH * rows, Bitmap.Config.ARGB_8888)
+                    val cellW = 480; val cellH = 270
+                    val columns = 2
+                    val rows = (frames.size + columns - 1) / columns
+                    val sheet = Bitmap.createBitmap(cellW * columns, cellH * rows, Bitmap.Config.ARGB_8888)
                     val canvas = Canvas(sheet)
                     val paint = Paint(Paint.FILTER_BITMAP_FLAG)
                     frames.forEachIndexed { index, frame ->
-                        val left = (index % 2) * cellW
-                        val top = (index / 2) * cellH
+                        val left = (index % columns) * cellW
+                        val top = (index / columns) * cellH
                         canvas.drawBitmap(frame, null, Rect(left, top, left + cellW, top + cellH), paint)
                         frame.recycle()
                     }
@@ -1059,10 +1071,28 @@ private fun extractAttachment(context: Context, uri: Uri, mime: String): Attachm
                 ?: throw IllegalStateException("Cannot open PDF")
             descriptor.use { pfd ->
                 PdfRenderer(pfd).use { renderer ->
-                    if (renderer.pageCount > 0) renderer.openPage(0).use { page ->
-                        val scale = minOf(1f, 1600f / maxOf(page.width, page.height))
-                        bitmap = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-                        page.render(bitmap!!, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    if (renderer.pageCount > 0) {
+                        // Preview several pages rather than silently analyzing only page one.
+                        val pageCount = minOf(renderer.pageCount, 6)
+                        val cellW = 480
+                        val cellH = 680
+                        val columns = 2
+                        val rows = (pageCount + columns - 1) / columns
+                        val sheet = Bitmap.createBitmap(cellW * columns, cellH * rows, Bitmap.Config.ARGB_8888)
+                        val canvas = Canvas(sheet)
+                        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+                        for (index in 0 until pageCount) {
+                            renderer.openPage(index).use { page ->
+                                val pageBitmap = Bitmap.createBitmap(cellW, cellH, Bitmap.Config.ARGB_8888)
+                                pageBitmap.eraseColor(android.graphics.Color.WHITE)
+                                page.render(pageBitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val left = (index % columns) * cellW
+                                val top = (index / columns) * cellH
+                                canvas.drawBitmap(pageBitmap, null, Rect(left, top, left + cellW, top + cellH), paint)
+                                pageBitmap.recycle()
+                            }
+                        }
+                        bitmap = sheet
                     }
                 }
             }
@@ -1076,7 +1106,12 @@ private fun extractAttachment(context: Context, uri: Uri, mime: String): Attachm
         resized.compress(Bitmap.CompressFormat.JPEG, 82, output)
         if (resized !== source) resized.recycle()
         source.recycle()
-        return AttachmentPayload(android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP))
+        val note = when {
+            mime.startsWith("video/") -> "This is a contact sheet of up to six sampled video frames. Full-motion and audio transcription are not included."
+            mime == "application/pdf" -> "This is a preview of up to the first six PDF pages. Later pages are not included in this image preview."
+            else -> null
+        }
+        return AttachmentPayload(android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP), note = note)
     }
     val isText = mime.startsWith("text/") || mime.contains("json") || mime.contains("xml") || mime.contains("csv")
     var text = if (isText) context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(16000) }.orEmpty() else ""
