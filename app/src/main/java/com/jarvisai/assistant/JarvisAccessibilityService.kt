@@ -3,6 +3,7 @@ package com.jarvisai.assistant
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -13,6 +14,9 @@ class JarvisAccessibilityService : AccessibilityService() {
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
 
     fun runVoiceCommand(raw: String): String? {
+        // Explicit "type ..." commands only fill the currently focused, non-sensitive text field.
+        // JARVIS never presses Send/Submit; the user remains in control of the final action.
+        AccessibilityCommandPolicy.extractTypeText(raw)?.let { return typeIntoFocusedField(it) }
         val normalized = AccessibilityCommandPolicy.normalize(raw)
         return when (normalized) {
             "back", "go back", "press back", "पीछे", "वापस", "वापस जाओ" -> globalAction(GLOBAL_ACTION_BACK, "Going back")
@@ -27,6 +31,46 @@ class JarvisAccessibilityService : AccessibilityService() {
             "scroll down", "नीचे स्क्रॉल" -> scroll(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, "Scrolling down")
             "scroll up", "ऊपर स्क्रॉल" -> scroll(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, "Scrolling up")
             else -> if (AccessibilityCommandPolicy.extractTapTarget(normalized) != null) tapTarget(normalized) else null
+        }
+    }
+
+    private fun typeIntoFocusedField(value: String): String {
+        if (value.isBlank()) return "Please say what text to enter"
+        if (value.length > 500) return "For safety, voice text entry is limited to 500 characters"
+        val root = rootInActiveWindow ?: return "The current screen is not available"
+        val focused = try { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } finally { root.recycle() }
+            ?: return "Tap a text box first, then say: type followed by your text"
+        try {
+            if (!focused.isEditable) return "The focused item is not an editable text field"
+            if (focused.isPassword) return "For safety, JARVIS will not type into password fields"
+            val inputType = focused.inputType
+            val passwordMask = android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD or
+                android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or
+                android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD or
+                android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            if ((inputType and passwordMask) != 0) return "For safety, JARVIS will not type into password fields"
+            val fieldDescription = listOfNotNull(
+                focused.hintText?.toString(),
+                focused.contentDescription?.toString(),
+                focused.viewIdResourceName
+            ).joinToString(" ").lowercase(java.util.Locale.ROOT)
+            val sensitiveFieldWords = listOf(
+                "password", "passcode", "pin", "otp", "verification", "one time",
+                "cvv", "card number", "bank", "upi", "पासवर्ड", "पिन", "ओटीपी", "बैंक"
+            )
+            if (sensitiveFieldWords.any { fieldDescription.contains(it) }) {
+                return "For safety, JARVIS will not type into a sensitive field"
+            }
+            val args = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+            }
+            return if (focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                "Text entered. Review it before sending or submitting."
+            } else {
+                "This app did not allow JARVIS to enter text"
+            }
+        } finally {
+            focused.recycle()
         }
     }
 
