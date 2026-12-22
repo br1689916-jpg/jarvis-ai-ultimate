@@ -20,8 +20,8 @@ android {
         applicationId = "com.jarvisai.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 314
-        versionName = "3.14.0 (Build 314)"
+        versionCode = 342
+        versionName = "3.42.0 (Build 342)"
         ndk { abiFilters.add("arm64-v8a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
