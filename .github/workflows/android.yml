@@ -15,6 +15,7 @@ on:
       - ads/build312-free-banner
       - feature/build313-chat-copy-tts-attachments
       - feature/build314-attachment-expansion
+      - feature/build342-wake-popup-voice-control
 
 permissions:
   contents: read
