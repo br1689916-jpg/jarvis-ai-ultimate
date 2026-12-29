@@ -22,7 +22,6 @@ jobs:
       JARVIS_KEYSTORE_PASSWORD: ${{ secrets.JARVIS_KEYSTORE_PASSWORD }}
       JARVIS_KEY_ALIAS: ${{ secrets.JARVIS_KEY_ALIAS }}
       JARVIS_KEY_PASSWORD: ${{ secrets.JARVIS_KEY_PASSWORD }}
-      JARVIS_KEYSTORE_PATH: ${{ runner.temp }}/jarvis-release.jks
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -63,6 +62,7 @@ jobs:
       - name: Prepare private release signing key
         if: env.JARVIS_KEYSTORE_BASE64 != '' && env.JARVIS_KEYSTORE_PASSWORD != '' && env.JARVIS_KEY_ALIAS != '' && env.JARVIS_KEY_PASSWORD != ''
         run: |
+          JARVIS_KEYSTORE_PATH="$RUNNER_TEMP/jarvis-release.jks"
           echo "$JARVIS_KEYSTORE_BASE64" | base64 --decode > "$JARVIS_KEYSTORE_PATH"
           test -s "$JARVIS_KEYSTORE_PATH"
 
