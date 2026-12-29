@@ -91,11 +91,12 @@ fun LinkAgentScreen(
     provider: String,
     apiKey: String,
     model: String,
-    endpoint: String
+    endpoint: String,
+    initialUrl: String = ""
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var address by remember { mutableStateOf("https://") }
+    var address by remember(initialUrl) { mutableStateOf(initialUrl.ifBlank { "https://" }) }
     var task by remember { mutableStateOf("") }
     var pageTitle by remember { mutableStateOf("No page loaded") }
     var pageText by remember { mutableStateOf("") }
@@ -105,6 +106,16 @@ fun LinkAgentScreen(
     var actions by remember { mutableStateOf(emptyList<LinkAgentAction>()) }
     var explanation by remember { mutableStateOf("") }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    LaunchedEffect(initialUrl, webView) {
+        if (initialUrl.isNotBlank() && webView != null) {
+            val safeUrl = normalizeAgentUrl(initialUrl)
+            if (safeUrl != null) {
+                address = safeUrl
+                webView?.loadUrl(safeUrl)
+                status = "Opening shared link…"
+            } else status = "Shared link is not a valid HTTP(S) website."
+        }
+    }
     var approvedRounds by remember { mutableIntStateOf(0) }
     var continueTask by remember { mutableStateOf(false) }
 
