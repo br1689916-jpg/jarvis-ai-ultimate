@@ -11,6 +11,12 @@ object VoiceFeatureActions {
     fun handle(context: Context, store: SecureStore, raw: String): String? {
         val q = raw.trim()
         val lower = q.lowercase(Locale.ROOT)
+        val affection = lower.replace(Regex("[.!?,।❤️💕]+"), "").trim()
+        if (affection in setOf("i love you", "love you", "i love u", "luv u",
+                "आई लव यू", "मैं तुमसे प्यार करता हूं", "मैं तुमसे प्यार करती हूं",
+                "मुझे तुमसे प्यार है", "तुमसे प्यार है")) {
+            return "I love you too! ❤️ Main hamesha tumhara supportive JARVIS dost hoon."
+        }
         // Protected Android connectivity controls are exposed through Quick Settings.
         // Android 10+ blocks ordinary apps from silently changing Wi-Fi/mobile data,
         // and airplane mode/hotspot require privileged system access.
@@ -101,6 +107,78 @@ object VoiceFeatureActions {
                 "Reminder set for $title in $minutes minutes."
             } catch (e: Exception) {
                 "Could not save reminder: " + (e.message ?: "please try again")
+            }
+        }
+
+        // Restore direct voice shortcuts to common Google services.
+        val googleServices = listOf(
+            listOf("google maps", "maps kholo", "गूगल मैप", "गूगल मैप्स") to "https://maps.google.com/",
+            listOf("google drive", "drive kholo", "गूगल ड्राइव") to "https://drive.google.com/",
+            listOf("gmail", "जीमेल", "gmail kholo") to "https://mail.google.com/",
+            listOf("google photos", "photos kholo", "गूगल फोटो") to "https://photos.google.com/",
+            listOf("google docs", "docs kholo", "गूगल डॉक्स") to "https://docs.google.com/",
+            listOf("google sheets", "sheets kholo", "गूगल शीट्स") to "https://sheets.google.com/",
+            listOf("google translate", "translate kholo", "गूगल ट्रांसलेट") to "https://translate.google.com/",
+            listOf("google calendar", "calendar kholo", "गूगल कैलेंडर") to "https://calendar.google.com/",
+            listOf("google meet", "meet kholo", "गूगल मीट") to "https://meet.google.com/",
+            listOf("google play store", "play store kholo", "प्ले स्टोर खोलो") to "https://play.google.com/store"
+        )
+        val googleService = googleServices.firstOrNull { (phrases, _) ->
+            phrases.any { phrase -> lower == phrase || lower == "open $phrase" || lower == "खोलो $phrase" }
+        }
+        if (googleService != null) {
+            val uri = Uri.parse(googleService.second)
+            return try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Google service opened: ${uri.host}"
+            } catch (_: Exception) {
+                "यह Google service खोलने के लिए browser या संबंधित app उपलब्ध नहीं है।"
+            }
+        }
+
+        // Open an explicit user-provided HTTP(S) URL in the installed browser.
+        val explicitLink = Regex(
+            "(?i)^(?:open|visit|go to|open link|open url|link kholo|website kholo|लिंक खोलो|वेबसाइट खोलो)\\s*:?\\s*(https?://\\S+|www\\.\\S+|[a-z0-9.-]+\\.[a-z]{2,}(?:/\\S*)?)$"
+        ).find(q)?.groupValues?.getOrNull(1)
+        val directLink = explicitLink ?: q.takeIf {
+            Regex("(?i)^(https?://|www\\.)\\S+$").matches(it) ||
+                Regex("(?i)^[a-z0-9.-]+\\.[a-z]{2,}(?:/\\S*)?$").matches(it)
+        }
+        if (directLink != null) {
+            val normalized = when {
+                directLink.startsWith("https://", true) || directLink.startsWith("http://", true) -> directLink
+                else -> "https://$directLink"
+            }
+            val uri = runCatching { Uri.parse(normalized) }.getOrNull()
+            if (uri == null || uri.host.isNullOrBlank() ||
+                (uri.scheme != "https" && uri.scheme != "http") ||
+                !uri.userInfo.isNullOrBlank()) {
+                return "यह लिंक सही नहीं है। कृपया पूरा URL दोबारा भेजें।"
+            }
+            return try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "लिंक खोल दिया: ${uri.host}"
+            } catch (_: Exception) {
+                "इस लिंक को खोलने के लिए फोन में browser उपलब्ध नहीं है।"
+            }
+        }
+
+        val googlePrefixes = listOf(
+            "google par ", "google pe ", "search google for ", "search on google ",
+            "गूगल पर ", "गूगल में ", "google me "
+        )
+        val googlePrefix = googlePrefixes.firstOrNull { lower.startsWith(it) }
+        if (googlePrefix != null) {
+            val query = q.substring(googlePrefix.length).trim()
+            if (query.isNotBlank()) {
+                val encoded = URLEncoder.encode(query, "UTF-8")
+                val searchUri = Uri.parse("https://www.google.com/search?q=$encoded")
+                return try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, searchUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "Google पर खोज खोली: $query"
+                } catch (_: Exception) {
+                    "Google search खोलने के लिए browser उपलब्ध नहीं है।"
+                }
             }
         }
         return null
