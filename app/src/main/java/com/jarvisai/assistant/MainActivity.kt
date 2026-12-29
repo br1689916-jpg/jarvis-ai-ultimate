@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
         val candidate = raw.trim().trimEnd('.', ',', ')', ']', '}', '!')
         val uri = Uri.parse(candidate)
         if ((uri.scheme.equals("https", true) || uri.scheme.equals("http", true)) &&
-            !uri.host.isNullOrBlank() && uri.encodedUserInfo == null
+            !uri.host.isNullOrBlank() && uri.encodedAuthority?.contains("@") != true
         ) incomingLink = candidate
     }
 
