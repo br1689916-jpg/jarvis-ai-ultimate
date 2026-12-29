@@ -48,6 +48,7 @@ fun LinkAgentScreen(
     var pageText by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Connect a website link to begin.") }
     var loading by remember { mutableStateOf(false) }
+    var allowPageAnalysis by remember { mutableStateOf(false) }
     var actions by remember { mutableStateOf(emptyList<LinkAgentAction>()) }
     var explanation by remember { mutableStateOf("") }
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -56,7 +57,7 @@ fun LinkAgentScreen(
         val candidate = raw.trim().let { if (it.startsWith("https://", true) || it.startsWith("http://", true)) it else "https://$it" }
         return runCatching {
             val uri = URI(candidate)
-            require(uri.scheme.equals("https", true) || uri.scheme.equals("http", true))
+            require(uri.scheme.equals("https", true))
             require(!uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null)
             uri.toASCIIString()
         }.getOrNull()
@@ -66,6 +67,7 @@ fun LinkAgentScreen(
         val view = webView ?: return
         if (task.isBlank()) { status = "First describe what you want JARVIS to do."; return }
         if (apiKey.isBlank()) { status = "Add your AI provider API key in Settings first."; return }
+        if (!allowPageAnalysis) { status = "Approve sending visible page text to your selected AI provider first."; return }
         loading = true
         status = "JARVIS is reading the visible page…"
         val script = """
@@ -83,7 +85,7 @@ fun LinkAgentScreen(
                 if (tag === 'button' && (type === 'submit' || /pay|purchase|buy|delete|remove|send|post|publish|confirm|checkout|log ?out/i.test(label))) return;
                 if (/pay|purchase|buy|delete|remove|send|post|publish|checkout|log ?out/i.test(label)) return;
                 const n = id++; e.setAttribute('data-jarvis-agent-id', String(n));
-                elements.push({id:n,tag:tag,type:type,label:label,placeholder:e.getAttribute('placeholder')||'',href:tag==='a'?e.href:'',value:tag==='input'||tag==='textarea'?String(e.value||'').slice(0,100):''});
+                elements.push({id:n,tag:tag,type:type,label:label,placeholder:e.getAttribute('placeholder')||'',href:tag==='a'?e.href:''});
               });
               return JSON.stringify({title:document.title,url:location.href,text:(document.body?.innerText||'').slice(0,9000),elements:elements});
             })()
@@ -182,7 +184,7 @@ fun LinkAgentScreen(
             }) { Text("CONNECT") }
         }
         OutlinedTextField(task, { task = it }, Modifier.fillMaxWidth(), label = { Text("What should JARVIS do on this site?") }, minLines = 2)
-        Button(onClick = { inspectPage() }, enabled = !loading && webView != null, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {\n            Checkbox(checked = allowPageAnalysis, onCheckedChange = { allowPageAnalysis = it })\n            Text("I allow visible page text (not passwords/OTP fields) to be sent to my selected AI provider for this task.", style = MaterialTheme.typography.bodySmall)\n        }\n        Button(onClick = { inspectPage() }, enabled = !loading && webView != null, modifier = Modifier.fillMaxWidth()) {
             Text(if (loading) "ANALYZING…" else "ASK JARVIS TO ANALYZE PAGE")
         }
         Text(status, style = MaterialTheme.typography.bodySmall)
@@ -205,8 +207,7 @@ fun LinkAgentScreen(
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.javaScriptCanOpenWindowsAutomatically = false
-                    settings.setSupportMultipleWindows(false)
-                    webViewClient = object : WebViewClient() {
+                    settings.setSupportMultipleWindows(false)\n                    settings.allowFileAccess = false\n                    settings.allowContentAccess = false\n                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW\n                    settings.safeBrowsingEnabled = true\n                    webViewClient = object : WebViewClient() {\n                        override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {\n                            val scheme = request.url.scheme.orEmpty()\n                            return !scheme.equals("https", true)\n                        }
                         override fun onPageFinished(view: WebView, url: String) {
                             pageTitle = view.title ?: url
                             status = "Connected: $url"
