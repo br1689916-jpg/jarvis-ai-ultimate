@@ -184,7 +184,11 @@ fun LinkAgentScreen(
             }) { Text("CONNECT") }
         }
         OutlinedTextField(task, { task = it }, Modifier.fillMaxWidth(), label = { Text("What should JARVIS do on this site?") }, minLines = 2)
-        Row(Modifier.fillMaxWidth()) {\n            Checkbox(checked = allowPageAnalysis, onCheckedChange = { allowPageAnalysis = it })\n            Text("I allow visible page text (not passwords/OTP fields) to be sent to my selected AI provider for this task.", style = MaterialTheme.typography.bodySmall)\n        }\n        Button(onClick = { inspectPage() }, enabled = !loading && webView != null, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {
+            Checkbox(checked = allowPageAnalysis, onCheckedChange = { allowPageAnalysis = it })
+            Text("I allow visible page text (not passwords/OTP fields) to be sent to my selected AI provider for this task.", style = MaterialTheme.typography.bodySmall)
+        }
+        Button(onClick = { inspectPage() }, enabled = !loading && webView != null, modifier = Modifier.fillMaxWidth()) {
             Text(if (loading) "ANALYZING…" else "ASK JARVIS TO ANALYZE PAGE")
         }
         Text(status, style = MaterialTheme.typography.bodySmall)
@@ -207,7 +211,16 @@ fun LinkAgentScreen(
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.javaScriptCanOpenWindowsAutomatically = false
-                    settings.setSupportMultipleWindows(false)\n                    settings.allowFileAccess = false\n                    settings.allowContentAccess = false\n                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW\n                    settings.safeBrowsingEnabled = true\n                    webViewClient = object : WebViewClient() {\n                        override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {\n                            val scheme = request.url.scheme.orEmpty()\n                            return !scheme.equals("https", true)\n                        }
+                    settings.setSupportMultipleWindows(false)
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    settings.safeBrowsingEnabled = true
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                            val scheme = request.url.scheme.orEmpty()
+                            return !scheme.equals("https", true)
+                        }
                         override fun onPageFinished(view: WebView, url: String) {
                             pageTitle = view.title ?: url
                             status = "Connected: $url"
