@@ -400,6 +400,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             onCreatorHub = { activeTab = "Creator Hub" },
                             onDashboard = { activeTab = "Dashboard" },
                             onSearchHub = { activeTab = "Search" },
+                            onLinkAgent = { activeTab = "Link Agent" },
                             onDeviceControls = {
                                 val service = JarvisAccessibilityService.instance
                                 if (service != null) {
@@ -411,6 +412,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             }
                         )
                         "Search" -> SearchHubScreen()
+                        "Link Agent" -> LinkAgentScreen(provider, apiKey, model, endpoint)
                         "Connect Apps" -> ConnectAppsScreen(
                             onOpenApp = { packageName ->
                                 val launch = context.packageManager.getLaunchIntentForPackage(packageName)
@@ -664,7 +666,7 @@ private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector
 private fun ServicesScreen(
     onYouTube: () -> Unit, onCalendar: () -> Unit, onCreateEvent: () -> Unit, onSettings: () -> Unit,
     onConnectApps: () -> Unit, onCreatorHub: () -> Unit, onDashboard: () -> Unit,
-    onSearchHub: () -> Unit, onDeviceControls: () -> Unit
+    onSearchHub: () -> Unit, onLinkAgent: () -> Unit, onDeviceControls: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("SERVICES", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -678,6 +680,7 @@ private fun ServicesScreen(
             QuickAction("Creator Hub", Icons.Default.VideoLibrary, onCreatorHub, Modifier.fillMaxWidth())
             QuickAction("Device & Privacy Dashboard", Icons.Default.Dashboard, onDashboard, Modifier.fillMaxWidth())
             QuickAction("Web & Image Search", Icons.Default.Search, onSearchHub, Modifier.fillMaxWidth())
+            QuickAction("JARVIS Link Agent • Connect any website", Icons.Default.Link, onLinkAgent, Modifier.fillMaxWidth())
             QuickAction("Network Controls • Data / Wi-Fi / Hotspot / Airplane", Icons.Default.Wifi, onDeviceControls, Modifier.fillMaxWidth())
             Text("Android may require you to tap the requested tile in Quick Settings. JARVIS never changes these protected settings silently.", color = Muted, fontSize = 10.sp)
         }
