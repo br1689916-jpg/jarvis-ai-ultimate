@@ -7,6 +7,8 @@ import android.Manifest
 import android.os.Build
 import android.content.pm.PackageManager
 import android.provider.Settings
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -138,7 +140,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             LoginGate(store) {
-            JarvisApp(store = store, speak = { text ->
+            JarvisApp(store = store, stopSpeech = { tts.stop() }, speak = { text ->
                 tts.language = Locale.forLanguageTag(store.get("speech_language", "hi-IN"))
                 tts.setPitch(store.get("speech_pitch", "0.82").toFloatOrNull()?.coerceIn(0.65f, 1.25f) ?: 0.82f)
                 tts.setSpeechRate(store.get("speech_rate", "0.92").toFloatOrNull()?.coerceIn(0.5f, 1.5f) ?: 0.92f)
@@ -155,7 +157,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
+private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var provider by remember { mutableStateOf(store.get("provider", "Gemini")) }
@@ -175,6 +177,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var voiceLanguage by remember { mutableStateOf(store.get("voiceLanguage", "Hindi")) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var speakingText by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("READY • API NOT TESTED") }
     val wakeWordEnabled by WakeWordService.running.collectAsState()
     val wakeWordPermission = rememberLauncherForActivityResult(
@@ -338,7 +341,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             if (answer.startsWith("ERROR:")) recordDiagnostic(context, answer)
             messages.add(ChatLine("JARVIS", answer))
             ChatHistory.save(store, messages)
-            if (!answer.startsWith("ERROR:")) speak(answer)
+            if (!answer.startsWith("ERROR:")) { speakingText = answer; speak(answer) }
             status = if (answer.startsWith("ERROR:")) "CHECK API SETTINGS" else "RESPONSE RECEIVED • READY"
             busy = false
         }
@@ -365,7 +368,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
             if (answer.startsWith("ERROR:")) recordDiagnostic(context, answer)
             messages.add(ChatLine("JARVIS", answer))
             ChatHistory.save(store, messages)
-            if (!answer.startsWith("ERROR:")) speak(answer)
+            if (!answer.startsWith("ERROR:")) { speakingText = answer; speak(answer) }
             status = if (answer.startsWith("ERROR:")) "CHECK API OR VISION MODEL" else "PHOTO RESPONSE RECEIVED"
             busy = false
         }
@@ -522,6 +525,9 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                         )
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
+                            speakingText = speakingText,
+                            onSpeak = { speakingText = it; speak(it) },
+                            onStopSpeech = { speakingText = ""; stopSpeech() },
                             onYouTube = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"))) },
                             onCalendar = {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)) }
@@ -596,8 +602,10 @@ private fun CoreLogo() {
 @Composable
 private fun HomeScreen(
     provider: String, status: String, busy: Boolean, messages: List<ChatLine>,
-    onYouTube: () -> Unit, onCalendar: () -> Unit
+    onYouTube: () -> Unit, onCalendar: () -> Unit,
+    speakingText: String, onSpeak: (String) -> Unit, onStopSpeech: () -> Unit
 ) {
+    val context = LocalContext.current
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -653,6 +661,18 @@ private fun HomeScreen(
                 Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text(line.who, color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(line.text, color = WhiteBlue, fontSize = 12.sp)
+                    if (line.who == "JARVIS") {
+                        Row {
+                            TextButton(onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("JARVIS answer", line.text))
+                            }) { Icon(Icons.Default.ContentCopy, null); Text("Copy") }
+                            TextButton(onClick = { if (speakingText == line.text) onStopSpeech() else onSpeak(line.text) }) {
+                                Icon(if (speakingText == line.text) Icons.Default.Stop else Icons.Default.VolumeUp, null)
+                                Text(if (speakingText == line.text) "Stop" else "Speak")
+                            }
+                        }
+                    }
                 }
                 Divider(color = Line)
             }
