@@ -67,9 +67,29 @@ private val Line = Color(0xFF12364B)
 
 class MainActivity : ComponentActivity() {
     private lateinit var tts: TextToSpeech
+    var incomingLink by mutableStateOf("")
+
+    private fun captureIncomingLink(source: Intent?) {
+        val raw = source?.data?.toString()
+            ?: source?.getStringExtra(Intent.EXTRA_TEXT)
+                ?.let { Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE).find(it)?.value }
+            ?: return
+        val candidate = raw.trim().trimEnd('.', ',', ')', ']', '}', '!')
+        val uri = Uri.parse(candidate)
+        if ((uri.scheme.equals("https", true) || uri.scheme.equals("http", true)) &&
+            !uri.host.isNullOrBlank() && uri.encodedUserInfo == null
+        ) incomingLink = candidate
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureIncomingLink(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        captureIncomingLink(intent)
         tts = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 // Lower pitch and slightly slower rate for a deeper, boy-like JARVIS voice.
@@ -179,6 +199,10 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var memoryNotes by remember { mutableStateOf(PersonalMemory.load(store)) }
     var testResult by remember { mutableStateOf("") }
     var activeTab by remember { mutableStateOf("Home") }
+    val incomingLink = (context as? MainActivity)?.incomingLink.orEmpty()
+    LaunchedEffect(incomingLink) {
+        if (incomingLink.isNotBlank()) activeTab = "Link Agent"
+    }
     var reminderItems by remember { mutableStateOf(ReminderManager.load(store)) }
     var pendingReminder by remember { mutableStateOf<Pair<String, Long>?>(null) }
     val notificationPermission = rememberLauncherForActivityResult(
@@ -412,7 +436,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             }
                         )
                         "Search" -> SearchHubScreen()
-                        "Link Agent" -> LinkAgentScreen(provider, apiKey, model, endpoint)
+                        "Link Agent" -> LinkAgentScreen(provider, apiKey, model, endpoint, incomingLink)
                         "Connect Apps" -> ConnectAppsScreen(
                             onOpenApp = { packageName ->
                                 val launch = context.packageManager.getLaunchIntentForPackage(packageName)
