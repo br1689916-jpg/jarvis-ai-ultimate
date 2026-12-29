@@ -20,7 +20,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 
-private fun extractAgentJson(response: String): JSONObject? {
+internal fun extractAgentJson(response: String): JSONObject? {
     val text = response.trim()
         .removePrefix("```json")
         .removePrefix("```")
