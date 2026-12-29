@@ -435,7 +435,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                                 }
                             }
                         )
-                        "Search" -> SearchHubScreen()\n                        "Web Browser" -> WebsiteBrowserScreen(onAskPage = { page -> activeTab = "Home"; submitPrompt("Analyze this website page and help me with it:\\n\\n$page") })
+                        "Search" -> SearchHubScreen()
+                        "Web Browser" -> WebsiteBrowserScreen(onAskPage = { page -> activeTab = "Home"; submitPrompt("Analyze this website page and help me with it:\n\n$page") })
                         "Link Agent" -> LinkAgentScreen(provider, apiKey, model, endpoint, incomingLink)
                         "Connect Apps" -> ConnectAppsScreen(
                             onOpenApp = { packageName ->
@@ -704,7 +705,8 @@ private fun ServicesScreen(
             QuickAction("Creator Hub", Icons.Default.VideoLibrary, onCreatorHub, Modifier.fillMaxWidth())
             QuickAction("Device & Privacy Dashboard", Icons.Default.Dashboard, onDashboard, Modifier.fillMaxWidth())
             QuickAction("Web & Image Search", Icons.Default.Search, onSearchHub, Modifier.fillMaxWidth())
-            QuickAction("JARVIS Link Agent • Connect any website", Icons.Default.Link, onLinkAgent, Modifier.fillMaxWidth())\n            QuickAction("Universal Website Browser", Icons.Default.Language, onWebBrowser, Modifier.fillMaxWidth())
+            QuickAction("JARVIS Link Agent • Connect any website", Icons.Default.Link, onLinkAgent, Modifier.fillMaxWidth())
+            QuickAction("Universal Website Browser", Icons.Default.Language, onWebBrowser, Modifier.fillMaxWidth())
             QuickAction("Network Controls • Data / Wi-Fi / Hotspot / Airplane", Icons.Default.Wifi, onDeviceControls, Modifier.fillMaxWidth())
             Text("Android may require you to tap the requested tile in Quick Settings. JARVIS never changes these protected settings silently.", color = Muted, fontSize = 10.sp)
         }
