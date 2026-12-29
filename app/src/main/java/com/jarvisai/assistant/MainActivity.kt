@@ -471,7 +471,8 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                             onCreatorHub = { activeTab = "Creator Hub" },
                             onDashboard = { activeTab = "Dashboard" },
                             onSearchHub = { activeTab = "Search" },
-                            onLinkAgent = { activeTab = "Link Agent" },\n                            onWebBrowser = { activeTab = "Web Browser" },
+                            onLinkAgent = { activeTab = "Link Agent" },
+                            onWebBrowser = { activeTab = "Web Browser" },
                             onDeviceControls = {
                                 val service = JarvisAccessibilityService.instance
                                 if (service != null) {
