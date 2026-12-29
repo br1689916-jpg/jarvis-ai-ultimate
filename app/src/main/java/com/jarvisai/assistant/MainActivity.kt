@@ -7,6 +7,16 @@ import android.Manifest
 import android.os.Build
 import android.content.pm.PackageManager
 import android.provider.Settings
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.pdf.PdfRenderer
+import android.media.MediaMetadataRetriever
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipInputStream
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
@@ -199,6 +209,18 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
     var memoryNotes by remember { mutableStateOf(PersonalMemory.load(store)) }
     var testResult by remember { mutableStateOf("") }
     var activeTab by remember { mutableStateOf("Home") }
+    var pendingAttachment by remember { mutableStateOf<Uri?>(null) }
+    var attachmentLabel by remember { mutableStateOf("") }
+    var showAttachMenu by remember { mutableStateOf(false) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) { pendingAttachment = uri; attachmentLabel = "Photo selected" }
+    }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) { pendingAttachment = uri; attachmentLabel = "Video selected (sampled frames)" }
+    }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { pendingAttachment = uri; attachmentLabel = "File selected" }
+    }
     val incomingLink = (context as? MainActivity)?.incomingLink.orEmpty()
     LaunchedEffect(incomingLink) {
         if (incomingLink.isNotBlank()) activeTab = "Link Agent"
@@ -349,7 +371,32 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
         }
     }
 
-    fun sendMessage() = submitPrompt(message)
+    fun sendMessage() {
+        val uri = pendingAttachment
+        if (uri == null) { submitPrompt(message); return }
+        val promptText = message.ifBlank { "Please analyze this attachment and explain its contents." }
+        val mime = context.contentResolver.getType(uri).orEmpty()
+        busy = true
+        status = "READING ATTACHMENT..."
+        scope.launch {
+            try {
+                val payload = withContext(Dispatchers.IO) { extractAttachment(context, uri, mime) }
+                pendingAttachment = null
+                attachmentLabel = ""
+                busy = false
+                if (!payload.imageBase64.isNullOrBlank()) {
+                    val contextNote = payload.note?.let { " $it" }.orEmpty()
+                    submitImagePrompt("$promptText$contextNote", payload.imageBase64)
+                } else {
+                    val note = if (payload.text.isNotBlank()) "ATTACHED FILE CONTENT ($mime):\n${payload.text}" else "Selected file type ($mime) could not be text-extracted."
+                    submitPrompt("$promptText\n\n$note")
+                }
+            } catch (error: Exception) {
+                busy = false
+                status = "ATTACHMENT ERROR: " + (error.message ?: "Could not read file")
+            }
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Cyan, secondary = Blue, background = Navy, surface = Panel,
@@ -484,7 +531,21 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit) {
                 }
 
                 if (activeTab != "Settings") {
-                    ChatComposer(message, { message = it }, { startListening() }, { sendMessage() }, busy)
+                    ChatComposer(message, { message = it }, { startListening() }, { sendMessage() }, busy, attachmentLabel, { showAttachMenu = true })
+                    if (showAttachMenu) {
+                        AlertDialog(
+                            onDismissRequest = { showAttachMenu = false },
+                            title = { Text("Attach to JARVIS") },
+                            text = {
+                                Column {
+                                    TextButton(onClick = { showAttachMenu = false; imagePicker.launch("image/*") }) { Text("Photo / Image") }
+                                    TextButton(onClick = { showAttachMenu = false; videoPicker.launch("video/*") }) { Text("Video") }
+                                    TextButton(onClick = { showAttachMenu = false; filePicker.launch(arrayOf("*/*")) }) { Text("File / Document") }
+                                }
+                            },
+                            confirmButton = { TextButton(onClick = { showAttachMenu = false }) { Text("CLOSE") } }
+                        )
+                    }
                 }
                 BottomNavigation(activeTab = activeTab, onSelect = { activeTab = it })
                 Text(
@@ -937,15 +998,15 @@ private fun SettingsPanel(
 }
 
 @Composable
-private fun ChatComposer(message: String, onMessage: (String) -> Unit, onMic: () -> Unit, onSend: () -> Unit, busy: Boolean) {
+private fun ChatComposer(message: String, onMessage: (String) -> Unit, onMic: () -> Unit, onSend: () -> Unit, busy: Boolean, attachmentLabel: String, onAttach: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 5.dp).background(Panel, RoundedCornerShape(28.dp)).border(1.dp, Cyan.copy(alpha = 0.65f), RoundedCornerShape(28.dp)).padding(start = 13.dp, end = 5.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.Circle, contentDescription = null, tint = Cyan, modifier = Modifier.size(12.dp))
+        IconButton(onClick = onAttach) { Icon(Icons.Default.Add, contentDescription = "Attach photo, video or file", tint = Cyan) }
         OutlinedTextField(
             value = message, onValueChange = onMessage, modifier = Modifier.weight(1f),
-            placeholder = { Text("Ask anything...", color = Muted, fontSize = 13.sp) },
+            placeholder = { Text(if (attachmentLabel.isBlank()) "Ask anything..." else attachmentLabel, color = Muted, fontSize = 13.sp) },
             singleLine = true, shape = RoundedCornerShape(24.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
@@ -953,7 +1014,7 @@ private fun ChatComposer(message: String, onMessage: (String) -> Unit, onMic: ()
                 cursorColor = Cyan
             )
         )
-        IconButton(onClick = onSend, enabled = !busy && message.isNotBlank()) {
+        IconButton(onClick = onSend, enabled = !busy && (message.isNotBlank() || attachmentLabel.isNotBlank())) {
             Icon(Icons.Default.Send, contentDescription = "Send", tint = Cyan)
         }
         IconButton(onClick = onMic) {
@@ -990,6 +1051,140 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
         }
     }
 }
+
+private data class AttachmentPayload(val imageBase64: String? = null, val text: String = "", val note: String? = null)
+
+private fun extractAttachment(context: Context, uri: Uri, mime: String): AttachmentPayload {
+    var bitmap: Bitmap? = null
+    when {
+        mime.startsWith("image/") -> bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        mime.startsWith("video/") -> {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, uri)
+                val durationUs = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000L
+                val sampleCount = 6
+                val times = if (durationUs > 0L) (0 until sampleCount).map { index ->
+                    (durationUs - 1L).coerceAtLeast(0L) * index / (sampleCount - 1)
+                } else listOf(0L)
+                val frames = times.distinct().mapNotNull { retriever.getFrameAtTime(it, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }
+                if (frames.isNotEmpty()) {
+                    val cellW = 480; val cellH = 270
+                    val columns = 2
+                    val rows = (frames.size + columns - 1) / columns
+                    val sheet = Bitmap.createBitmap(cellW * columns, cellH * rows, Bitmap.Config.ARGB_8888)
+                    val canvas = Canvas(sheet)
+                    val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+                    frames.forEachIndexed { index, frame ->
+                        val left = (index % columns) * cellW
+                        val top = (index / columns) * cellH
+                        canvas.drawBitmap(frame, null, Rect(left, top, left + cellW, top + cellH), paint)
+                        frame.recycle()
+                    }
+                    bitmap = sheet
+                }
+            } finally { retriever.release() }
+        }
+        mime == "application/pdf" -> {
+            val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
+                ?: throw IllegalStateException("Cannot open PDF")
+            descriptor.use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    if (renderer.pageCount > 0) {
+                        // Preview several pages rather than silently analyzing only page one.
+                        val pageCount = minOf(renderer.pageCount, 6)
+                        val cellW = 480
+                        val cellH = 680
+                        val columns = 2
+                        val rows = (pageCount + columns - 1) / columns
+                        val sheet = Bitmap.createBitmap(cellW * columns, cellH * rows, Bitmap.Config.ARGB_8888)
+                        val canvas = Canvas(sheet)
+                        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+                        for (index in 0 until pageCount) {
+                            renderer.openPage(index).use { page ->
+                                val pageBitmap = Bitmap.createBitmap(cellW, cellH, Bitmap.Config.ARGB_8888)
+                                pageBitmap.eraseColor(android.graphics.Color.WHITE)
+                                page.render(pageBitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val left = (index % columns) * cellW
+                                val top = (index / columns) * cellH
+                                canvas.drawBitmap(pageBitmap, null, Rect(left, top, left + cellW, top + cellH), paint)
+                                pageBitmap.recycle()
+                            }
+                        }
+                        bitmap = sheet
+                    }
+                }
+            }
+        }
+    }
+    if (bitmap != null) {
+        val source = bitmap!!
+        val scale = minOf(1f, 1600f / maxOf(source.width, source.height))
+        val resized = if (scale < 1f) Bitmap.createScaledBitmap(source, (source.width * scale).toInt().coerceAtLeast(1), (source.height * scale).toInt().coerceAtLeast(1), true) else source
+        val output = ByteArrayOutputStream()
+        resized.compress(Bitmap.CompressFormat.JPEG, 82, output)
+        if (resized !== source) resized.recycle()
+        source.recycle()
+        val note = when {
+            mime.startsWith("video/") -> "This is a contact sheet of up to six sampled video frames. Full-motion and audio transcription are not included."
+            mime == "application/pdf" -> "This is a preview of up to the first six PDF pages. Later pages are not included in this image preview."
+            else -> null
+        }
+        return AttachmentPayload(android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP), note = note)
+    }
+    val isText = mime.startsWith("text/") || mime.contains("json") || mime.contains("xml") || mime.contains("csv")
+    var text = if (isText) context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(16000) }.orEmpty() else ""
+    if (text.isBlank() && (mime.contains("wordprocessingml") || mime.contains("presentationml") || mime.contains("spreadsheetml"))) {
+        text = extractOfficeDocument(context, uri, mime)
+    }
+    return AttachmentPayload(text = text.take(16000))
+}
+
+private fun extractOfficeDocument(context: Context, uri: Uri, mime: String): String {
+    val entries = linkedMapOf<String, String>()
+    ZipInputStream(context.contentResolver.openInputStream(uri) ?: return "").use { zip ->
+        var entry = zip.nextEntry
+        var total = 0
+        while (entry != null && total < 5_000_000) {
+            if (!entry.isDirectory && entry.name.endsWith(".xml")) {
+                val bytes = zip.readBytes()
+                total += bytes.size
+                if (bytes.size <= 1_000_000) entries[entry.name] = bytes.toString(Charsets.UTF_8)
+            }
+            zip.closeEntry()
+            entry = zip.nextEntry
+        }
+    }
+    fun xmlText(xml: String): String = Regex("<(?:w:t|a:t|t)\\b[^>]*>(.*?)</(?:w:t|a:t|t)>", RegexOption.DOT_MATCHES_ALL)
+        .findAll(xml).joinToString(" ") { decodeXml(it.groupValues[1]) }
+    return when {
+        mime.contains("wordprocessingml") -> entries.filterKeys { it == "word/document.xml" || it.startsWith("word/header") || it.startsWith("word/footer") }.values.joinToString("\\n") { xmlText(it) }
+        mime.contains("presentationml") -> entries.filterKeys { it.startsWith("ppt/slides/slide") }.toSortedMap().values.joinToString("\\n") { xmlText(it) }
+        mime.contains("spreadsheetml") -> {
+            val shared = entries["xl/sharedStrings.xml"]?.let { xml ->
+                Regex("<si\\b[^>]*>(.*?)</si>", RegexOption.DOT_MATCHES_ALL).findAll(xml).map { xmlText(it.groupValues[1]) }.toList()
+            }.orEmpty()
+            entries.filterKeys { it.matches(Regex("xl/worksheets/sheet[0-9]+\\.xml")) }.toSortedMap().values.joinToString("\\n") { xml ->
+                val rows = Regex("<row\\b[^>]*>(.*?)</row>", RegexOption.DOT_MATCHES_ALL).findAll(xml).map { row ->
+                    Regex("<c\\b([^>]*)>(.*?)</c>", RegexOption.DOT_MATCHES_ALL).findAll(row.groupValues[1]).map { cell ->
+                        val attrs = cell.groupValues[1]
+                        val body = cell.groupValues[2]
+                        val index = Regex("<v>([0-9]+)</v>").find(body)?.groupValues?.get(1)?.toIntOrNull()
+                        if (Regex("""t=["']s["']""").containsMatchIn(attrs) && index != null) shared.getOrNull(index).orEmpty()
+                        else xmlText(body).ifBlank { Regex("<v>(.*?)</v>").find(body)?.groupValues?.get(1).orEmpty() }
+                    }.joinToString(" | ")
+                }.joinToString("\\n")
+                rows
+            }
+        }
+        else -> ""
+    }.take(16000)
+}
+
+private fun decodeXml(value: String): String = value
+    .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    .replace("&quot;", "\"").replace("&apos;", "'")
+
 
 private fun defaultModel(provider: String): String = when (provider) {
     "Gemini" -> "gemini-3.8-flash"
