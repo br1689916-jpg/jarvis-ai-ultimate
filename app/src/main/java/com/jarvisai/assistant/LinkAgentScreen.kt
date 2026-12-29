@@ -53,6 +53,26 @@ private fun extractAgentJson(response: String): JSONObject? {
     return null
 }
 
+internal fun normalizeAgentUrl(raw: String): String? {
+    val entered = raw.trim()
+    if (entered.isBlank()) return null
+    // Upgrade pasted HTTP links to HTTPS; preserve deep paths, query strings and anchors.
+    val candidate = when {
+        entered.startsWith("https://", true) -> entered
+        entered.startsWith("http://", true) -> "https://" + entered.substringAfter("://")
+        entered.contains("://") -> return null
+        else -> "https://$entered"
+    }
+    return runCatching {
+        val uri = URI(candidate)
+        require(uri.scheme.equals("https", true))
+        require(!uri.host.isNullOrBlank() && uri.userInfo == null)
+        require(uri.host!!.contains('.') || uri.host.equals("localhost", true))
+        require(uri.port == -1 || uri.port in 1..65535)
+        uri.toASCIIString()
+    }.getOrNull()
+}
+
 private data class LinkAgentAction(
     val type: String,
     val elementId: Int,
@@ -85,26 +105,6 @@ fun LinkAgentScreen(
     var actions by remember { mutableStateOf(emptyList<LinkAgentAction>()) }
     var explanation by remember { mutableStateOf("") }
     var webView by remember { mutableStateOf<WebView?>(null) }
-
-    fun normalizeUrl(raw: String): String? {
-        val entered = raw.trim()
-        if (entered.isBlank()) return null
-        // Upgrade pasted HTTP links to HTTPS; accept ordinary domains and deep URL paths,
-        // including query strings and #anchors, while rejecting credentials and unsafe schemes.
-        val candidate = when {
-            entered.startsWith("https://", true) -> entered
-            entered.startsWith("http://", true) -> "https://" + entered.substringAfter("://")
-            entered.contains("://") -> return null
-            else -> "https://$entered"
-        }
-        return runCatching {
-            val uri = URI(candidate)
-            require(uri.scheme.equals("https", true))
-            require(!uri.host.isNullOrBlank() && uri.userInfo == null)
-            require(uri.host!!.contains('.') || uri.host.equals("localhost", true))
-            uri.toASCIIString()
-        }.getOrNull()
-    }
 
     fun inspectPage() {
         val view = webView ?: return
@@ -231,7 +231,7 @@ fun LinkAgentScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(address, { address = it }, Modifier.weight(1f), singleLine = true, label = { Text("Website link") })
             Button(onClick = {
-                val url = normalizeUrl(address)
+                val url = normalizeAgentUrl(address)
                 if (url == null) status = "Enter a valid website URL."
                 else { address = url; actions = emptyList(); webView?.loadUrl(url); status = "Opening website…" }
             }) { Text("CONNECT") }
