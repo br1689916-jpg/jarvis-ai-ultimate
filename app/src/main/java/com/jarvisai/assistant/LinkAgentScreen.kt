@@ -271,7 +271,8 @@ fun LinkAgentScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Checkbox(checked = continueTask, onCheckedChange = { continueTask = it })
             Text("After each approved batch, prepare the next step for my review (max 8 batches).", style = MaterialTheme.typography.bodySmall)
-        }\n        Button(onClick = { approvedRounds = 0; inspectPage() }, enabled = !loading && webView != null, modifier = Modifier.fillMaxWidth()) {
+        }
+        Button(onClick = { approvedRounds = 0; inspectPage() }, enabled = !loading && webView != null, modifier = Modifier.fillMaxWidth()) {
             Text(if (loading) "ANALYZING…" else "ASK JARVIS TO ANALYZE PAGE")
         }
         Text(status, style = MaterialTheme.typography.bodySmall)
