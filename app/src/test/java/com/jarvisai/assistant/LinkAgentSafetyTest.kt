@@ -44,6 +44,6 @@ class LinkAgentSafetyTest {
     }
 
     @Test fun returnsNullForIncompleteJson() {
-        assertNull(extractAgentJson("""{"summary":"unfinished""""))
+        assertNull(extractAgentJson("{\"summary\":\"unfinished"))
     }
 }
