@@ -118,7 +118,9 @@ class WakeWordService : Service() {
             return
         }
         try {
-            // Keep the floating assistant hidden until the Hey Jarvis wake word is detected.
+            // Restore the optional floating home-screen assistant as soon as the user
+            // starts the foreground service. The overlay permission is checked above.
+            showOverlay("JARVIS ready • Say Hey Jarvis or tap TALK")
 
             detector = OpenWakeWord.Builder(this)
                 .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
