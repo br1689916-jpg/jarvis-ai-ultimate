@@ -20,6 +20,39 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 
+private fun extractAgentJson(response: String): JSONObject? {
+    val text = response.trim()
+        .removePrefix("```json")
+        .removePrefix("```")
+        .removeSuffix("```")
+        .trim()
+    val start = text.indexOf('{')
+    if (start < 0) return null
+    var depth = 0
+    var quoted = false
+    var escaped = false
+    for (index in start until text.length) {
+        val ch = text[index]
+        if (quoted) {
+            if (escaped) escaped = false
+            else if (ch == '\\\\') escaped = true
+            else if (ch == '"') quoted = false
+        } else {
+            when (ch) {
+                '"' -> quoted = true
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) {
+                        return runCatching { JSONObject(text.substring(start, index + 1)) }.getOrNull()
+                    }
+                }
+            }
+        }
+    }
+    return null
+}
+
 private data class LinkAgentAction(
     val type: String,
     val elementId: Int,
@@ -54,11 +87,21 @@ fun LinkAgentScreen(
     var webView by remember { mutableStateOf<WebView?>(null) }
 
     fun normalizeUrl(raw: String): String? {
-        val candidate = raw.trim().let { if (it.startsWith("https://", true) || it.startsWith("http://", true)) it else "https://$it" }
+        val entered = raw.trim()
+        if (entered.isBlank()) return null
+        // Upgrade pasted HTTP links to HTTPS; accept ordinary domains and deep URL paths,
+        // including query strings and #anchors, while rejecting credentials and unsafe schemes.
+        val candidate = when {
+            entered.startsWith("https://", true) -> entered
+            entered.startsWith("http://", true) -> "https://" + entered.substringAfter("://")
+            entered.contains("://") -> return null
+            else -> "https://$entered"
+        }
         return runCatching {
             val uri = URI(candidate)
             require(uri.scheme.equals("https", true))
-            require(!uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null)
+            require(!uri.host.isNullOrBlank() && uri.userInfo == null)
+            require(uri.host!!.contains('.') || uri.host.equals("localhost", true))
             uri.toASCIIString()
         }.getOrNull()
     }
@@ -112,29 +155,39 @@ fun LinkAgentScreen(
                 for (i in 0 until elements.length()) append(elements.optJSONObject(i)?.toString()).append("\n")
             }
             scope.launch {
-                val response = withContext(Dispatchers.IO) {
-                    AiEngine.chat(
-                        provider, apiKey, model, endpoint, emptyList(),
-                        "You are JARVIS Link Agent. User task: $task\nAnalyze only the supplied page snapshot. Return ONLY valid JSON: {\"summary\":\"short explanation\",\"actions\":[{\"type\":\"fill\"|\"click\",\"elementId\":0,\"label\":\"visible label\",\"value\":\"text for fill only\"}]}. Use only listed element IDs. Suggest at most 5 actions. Never propose submit, login, password/OTP entry, payment, purchase, checkout, sending messages, posting/publishing, deleting, account changes, or actions that expose private data. Do not invent elements. Filling is allowed only for ordinary visible text/search fields. Clicking is allowed only for safe navigation links or non-submit buttons. If the task needs a blocked action, return no actions and explain why.\nPAGE SNAPSHOT:\n$pageSummary"
-                    )
-                }
-                val jsonText = response.substringAfter("{", "").let { if (it.isBlank()) "" else "{$it" }
-                val parsed = runCatching { JSONObject(jsonText) }.getOrNull()
-                val proposed = mutableListOf<LinkAgentAction>()
-                val list = parsed?.optJSONArray("actions") ?: JSONArray()
-                for (i in 0 until minOf(list.length(), 5)) {
-                    val item = list.optJSONObject(i) ?: continue
-                    val type = item.optString("type")
-                    val id = item.optInt("elementId", -1)
-                    val label = item.optString("label")
-                    if ((type == "fill" || type == "click") && id >= 0) {
-                        proposed.add(LinkAgentAction(type, id, label, item.optString("value")))
+                try {
+                    val response = withContext(Dispatchers.IO) {
+                        AiEngine.chat(
+                            provider, apiKey, model, endpoint, emptyList(),
+                            "You are JARVIS Link Agent. User task: $task\nAnalyze only the supplied page snapshot. Return ONLY valid JSON: {\"summary\":\"short explanation\",\"actions\":[{\"type\":\"fill\"|\"click\",\"elementId\":0,\"label\":\"visible label\",\"value\":\"text for fill only\"}]}. Use only listed element IDs. Suggest at most 5 actions. Never propose submit, login, password/OTP entry, payment, purchase, checkout, sending messages, posting/publishing, deleting, account changes, or actions that expose private data. Do not invent elements. Filling is allowed only for ordinary visible text/search fields. Clicking is allowed only for safe navigation links or non-submit buttons. If the task needs a blocked action, return no actions and explain why.\nPAGE SNAPSHOT:\n$pageSummary"
+                        )
                     }
+                    val parsed = extractAgentJson(response)
+                    val proposed = mutableListOf<LinkAgentAction>()
+                    val list = parsed?.optJSONArray("actions") ?: JSONArray()
+                    for (i in 0 until minOf(list.length(), 5)) {
+                        val item = list.optJSONObject(i) ?: continue
+                        val type = item.optString("type")
+                        val id = item.optInt("elementId", -1)
+                        val label = item.optString("label").take(120)
+                        val value = item.optString("value").take(500)
+                        if ((type == "fill" || type == "click") && id in 0..99) {
+                            proposed.add(LinkAgentAction(type, id, label, value))
+                        }
+                    }
+                    explanation = parsed?.optString("summary").orEmpty().ifBlank {
+                        if (parsed == null) "AI response was not valid structured JSON. Try again or simplify the task."
+                        else response.take(700)
+                    }
+                    actions = proposed
+                    status = if (proposed.isEmpty()) "Page analyzed. No safe automatic actions suggested." else "Review the proposed actions before approving."
+                } catch (error: Exception) {
+                    actions = emptyList()
+                    explanation = ""
+                    status = "JARVIS could not analyze this page: ${error.message ?: "AI request failed"}"
+                } finally {
+                    loading = false
                 }
-                explanation = parsed?.optString("summary").orEmpty().ifBlank { response.take(700) }
-                actions = proposed
-                loading = false
-                status = if (proposed.isEmpty()) "Page analyzed. No safe automatic actions suggested." else "Review the proposed actions before approving."
             }
         }
     }
@@ -174,7 +227,7 @@ fun LinkAgentScreen(
 
     Column(Modifier.fillMaxSize().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("JARVIS LINK AGENT", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-        Text("Connect a website, describe a task, and let JARVIS inspect the page and prepare safe actions.", style = MaterialTheme.typography.bodySmall)
+        Text("Connect a website link, describe a task, and let JARVIS inspect the page and prepare safe actions. HTTPS links, deep paths, query strings and page anchors are supported.", style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(address, { address = it }, Modifier.weight(1f), singleLine = true, label = { Text("Website link") })
             Button(onClick = {
