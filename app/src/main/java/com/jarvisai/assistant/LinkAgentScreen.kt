@@ -257,7 +257,10 @@ fun LinkAgentScreen(
             Checkbox(checked = allowPageAnalysis, onCheckedChange = { allowPageAnalysis = it })
             Text("I allow visible page text (not passwords/OTP fields) to be sent to my selected AI provider for this task.", style = MaterialTheme.typography.bodySmall)
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {\n            Checkbox(checked = continueTask, onCheckedChange = { continueTask = it })\n            Text("After each approved batch, prepare the next step for my review (max 8 batches).", style = MaterialTheme.typography.bodySmall)\n        }\n        Button(onClick = { approvedRounds = 0; inspectPage() }, enabled = !loading && webView != null, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Checkbox(checked = continueTask, onCheckedChange = { continueTask = it })
+            Text("After each approved batch, prepare the next step for my review (max 8 batches).", style = MaterialTheme.typography.bodySmall)
+        }\n        Button(onClick = { approvedRounds = 0; inspectPage() }, enabled = !loading && webView != null, modifier = Modifier.fillMaxWidth()) {
             Text(if (loading) "ANALYZING…" else "ASK JARVIS TO ANALYZE PAGE")
         }
         Text(status, style = MaterialTheme.typography.bodySmall)
