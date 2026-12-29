@@ -105,6 +105,8 @@ fun LinkAgentScreen(
     var actions by remember { mutableStateOf(emptyList<LinkAgentAction>()) }
     var explanation by remember { mutableStateOf("") }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var approvedRounds by remember { mutableIntStateOf(0) }
+    var continueTask by remember { mutableStateOf(false) }
 
     fun inspectPage() {
         val view = webView ?: return
@@ -220,8 +222,22 @@ fun LinkAgentScreen(
             })()
         """.trimIndent()
         view.evaluateJavascript(script) { result ->
-            status = "Approved safe actions attempted. Check the website result before continuing."
+            val details = runCatching { JSONArray("[$result]").optString(0) }.getOrNull().orEmpty()
+            approvedRounds += 1
             actions = emptyList()
+            status = if (details.isBlank()) {
+                "Approved action batch attempted. Check the website result."
+            } else {
+                "Step $approvedRounds completed for review. $details"
+            }
+            // Continue the same task by preparing the next proposal, never by auto-running it.
+            // Every subsequent batch still requires the user to review and approve it.
+            if (continueTask && approvedRounds < 8) {
+                view.postDelayed({ inspectPage() }, 900L)
+            } else if (approvedRounds >= 8) {
+                continueTask = false
+                status = "Stopped after 8 approved batches. Review the page and start a new task if needed."
+            }
         }
     }
 
@@ -233,7 +249,7 @@ fun LinkAgentScreen(
             Button(onClick = {
                 val url = normalizeAgentUrl(address)
                 if (url == null) status = "Enter a valid website URL."
-                else { address = url; actions = emptyList(); webView?.loadUrl(url); status = "Opening website…" }
+                else { address = url; actions = emptyList(); approvedRounds = 0; continueTask = false; webView?.loadUrl(url); status = "Opening website…" }
             }) { Text("CONNECT") }
         }
         OutlinedTextField(task, { task = it }, Modifier.fillMaxWidth(), label = { Text("What should JARVIS do on this site?") }, minLines = 2)
@@ -241,7 +257,7 @@ fun LinkAgentScreen(
             Checkbox(checked = allowPageAnalysis, onCheckedChange = { allowPageAnalysis = it })
             Text("I allow visible page text (not passwords/OTP fields) to be sent to my selected AI provider for this task.", style = MaterialTheme.typography.bodySmall)
         }
-        Button(onClick = { inspectPage() }, enabled = !loading && webView != null, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {\n            Checkbox(checked = continueTask, onCheckedChange = { continueTask = it })\n            Text("After each approved batch, prepare the next step for my review (max 8 batches).", style = MaterialTheme.typography.bodySmall)\n        }\n        Button(onClick = { approvedRounds = 0; inspectPage() }, enabled = !loading && webView != null, modifier = Modifier.fillMaxWidth()) {
             Text(if (loading) "ANALYZING…" else "ASK JARVIS TO ANALYZE PAGE")
         }
         Text(status, style = MaterialTheme.typography.bodySmall)
