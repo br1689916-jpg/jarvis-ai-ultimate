@@ -1,6 +1,7 @@
 package com.jarvisai.assistant
 
 import android.os.Bundle
+import com.google.android.gms.ads.MobileAds
 import org.json.JSONArray
 import org.json.JSONObject
 import android.Manifest
@@ -102,6 +103,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         captureIncomingLink(intent)
+        Thread { MobileAds.initialize(applicationContext) {} }.start()
         tts = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 // Lower pitch and slightly slower rate for a deeper, boy-like JARVIS voice.
@@ -554,6 +556,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
                         )
                     }
                 }
+                JarvisBannerAd()
                 BottomNavigation(activeTab = activeTab, onSelect = { activeTab = it })
                 Text(
                     "JARVIS AI • YOUR PERSONAL ASSISTANT",
