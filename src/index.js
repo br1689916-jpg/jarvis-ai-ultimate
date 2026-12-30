@@ -31,7 +31,7 @@ async function exchangeInstagram(env, code) {
   const longR = await fetch("https://graph.instagram.com/access_token?" + longBody.toString());
   const longData = await longR.json();
   if (!longR.ok || !longData.access_token) throw new Error("Instagram long-lived token exchange failed");
-  return { access_token: longData.access_token, token_type: longData.token_type || "bearer", expires_in: longData.expires_in, user_id: data.user_id };
+  return { access_token: longData.access_token, token_type: longData.token_type || "bearer", expires_in: longData.expires_in, expiry_date: Date.now() + Number(longData.expires_in || 5184000) * 1000, user_id: data.user_id };
 }
 async function refreshGoogle(env, token) {
   if (!token.refresh_token) return token;
@@ -39,6 +39,15 @@ async function refreshGoogle(env, token) {
   const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body });
   const data = await r.json(); if (!r.ok || !data.access_token) throw new Error("Google token refresh failed");
   return { ...token, ...data, refresh_token: token.refresh_token, expiry_date: Date.now() + Number(data.expires_in || 3600) * 1000 };
+}
+async function refreshInstagram(token) {
+  const url = new URL("https://graph.instagram.com/refresh_access_token");
+  url.searchParams.set("grant_type", "ig_refresh_token");
+  url.searchParams.set("access_token", token.access_token);
+  const response = await fetch(url.toString());
+  const data = await response.json();
+  if (!response.ok || !data.access_token) throw new Error("Instagram token refresh failed");
+  return { ...token, ...data, access_token: data.access_token, expiry_date: Date.now() + Number(data.expires_in || 5184000) * 1000 };
 }
 async function handleCallback(request, env, provider) {
   const url = new URL(request.url), code = url.searchParams.get("code"), state = url.searchParams.get("state");
@@ -106,6 +115,28 @@ export default {
       if (!validDevice(body.device_id) || !["instagram", "google"].includes(body.provider)) return json({ ok: false, error: "INVALID_REQUEST" }, 400);
       await env.SOCIAL_TOKENS.delete(tokenKey(body.provider, body.device_id));
       return json({ ok: true, disconnected: body.provider });
+    }
+    if (url.pathname === "/api/instagram/insights" && request.method === "GET") {
+      const device = url.searchParams.get("device_id");
+      if (!validDevice(device)) return json({ ok: false, error: "INVALID_DEVICE_ID" }, 400);
+      let token = await readToken(env, "instagram", device);
+      if (!token) return json({ ok: false, error: "INSTAGRAM_NOT_CONNECTED" }, 401);
+      try {
+        if (token.expiry_date && token.expiry_date < Date.now() + 7 * 86400000) {
+          token = await refreshInstagram(token);
+          await saveToken(env, "instagram", device, token);
+        }
+        const version = /^v\\d+\\.\\d+$/.test(env.META_GRAPH_API_VERSION || "") ? env.META_GRAPH_API_VERSION : "v27.0";
+        const accountId = token.user_id;
+        if (!accountId) return json({ ok: false, error: "INSTAGRAM_ACCOUNT_ID_MISSING" }, 502);
+        const query = new URLSearchParams({ metric: "views,reach,profile_views", period: "day", metric_type: "total_value" });
+        const response = await fetch("https://graph.instagram.com/" + version + "/" + encodeURIComponent(accountId) + "/insights?" + query.toString(), {
+          headers: { authorization: "Bearer " + token.access_token }
+        });
+        const data = await response.json();
+        if (!response.ok) return json({ ok: false, error: "INSTAGRAM_INSIGHTS_API_ERROR", provider_status: response.status }, response.status);
+        return json({ ok: true, data: data.data || [], paging: data.paging || null });
+      } catch { return json({ ok: false, error: "INSTAGRAM_INSIGHTS_REQUEST_FAILED" }, 502); }
     }
     if (url.pathname === "/api/youtube/channel" && request.method === "GET") {
       const device = url.searchParams.get("device_id");
