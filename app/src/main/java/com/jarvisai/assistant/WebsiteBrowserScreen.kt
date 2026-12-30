@@ -121,7 +121,28 @@ fun WebsiteBrowserScreen(onAskPage: (String) -> Unit) {
                             }
                         }
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                            return request.url.scheme !in listOf("https", "http")
+                            if (!request.isForMainFrame) return false
+                            val target = request.url
+                            val scheme = target.scheme.orEmpty().lowercase()
+                            if (scheme == "https" || scheme == "http") return false
+                            if (scheme in setOf("javascript", "file", "content", "data", "about", "blob")) return true
+                            return runCatching {
+                                val external = if (scheme == "intent") {
+                                    android.content.Intent.parseUri(target.toString(), android.content.Intent.URI_INTENT_SCHEME)
+                                } else {
+                                    android.content.Intent(android.content.Intent.ACTION_VIEW, target)
+                                }
+                                if (external.resolveActivity(ctx.packageManager) != null) {
+                                    ctx.startActivity(external)
+                                } else {
+                                    val fallback = external.getStringExtra("browser_fallback_url")
+                                    val fallbackUri = fallback?.let { android.net.Uri.parse(it) }
+                                    if (fallbackUri?.scheme.equals("https", true) && !fallbackUri.host.isNullOrBlank()) {
+                                        view.loadUrl(fallbackUri.toString())
+                                    }
+                                }
+                                true
+                            }.getOrDefault(true)
                         }
                         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                             handler.cancel()
