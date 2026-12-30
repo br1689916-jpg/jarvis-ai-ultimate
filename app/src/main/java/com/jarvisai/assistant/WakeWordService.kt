@@ -120,9 +120,10 @@ class WakeWordService : Service() {
             return
         }
         try {
-            // Restore the optional floating home-screen assistant as soon as the user
-            // starts the foreground service. The overlay permission is checked above.
-            showOverlay("JARVIS ready • Say Hey Jarvis or tap TALK")
+            // Preserve the classic always-visible overlay, while also supporting the
+            // newer popup-only-after-wake behavior as a user-selectable setting.
+            val showBeforeWake = SecureStore(this).get("overlay_before_wake", "true").toBoolean()
+            if (showBeforeWake) showOverlay("JARVIS ready • Say Hey Jarvis or tap TALK")
 
             detector = OpenWakeWord.Builder(this)
                 .setModel(OpenWakeWord.BuiltInModel.HEY_JARVIS)
