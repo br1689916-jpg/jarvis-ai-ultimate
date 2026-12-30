@@ -653,6 +653,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
                             onDashboard = { activeTab = "Dashboard" },
                             onSearchHub = { activeTab = "Search" },
                             onLinkAgent = { activeTab = "Link Agent" },
+                            onAnyLinkConnect = { activeTab = "Any Link Connect" },
                             onWebBrowser = { activeTab = "Web Browser" },
                             onDeviceControls = {
                                 val service = JarvisAccessibilityService.instance
@@ -667,6 +668,11 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
                         "Search" -> SearchHubScreen()
                         "Web Browser" -> WebsiteBrowserScreen(onAskPage = { page -> activeTab = "Home"; submitPrompt("Analyze this website page and help me with it:\n\n$page") })
                         "Link Agent" -> LinkAgentScreen(provider, apiKey, model, endpoint, incomingLink, incomingLinkTask)
+                        "Any Link Connect" -> AnyLinkConnectScreen(store) { url, task ->
+                            (context as? MainActivity)?.incomingLinkTask = task
+                            (context as? MainActivity)?.incomingLink = url
+                            activeTab = "Link Agent"
+                        }
                         "Connect Apps" -> ConnectAppsScreen(
                             onOpenApp = { packageName ->
                                 val launch = context.packageManager.getLaunchIntentForPackage(packageName)
@@ -980,7 +986,7 @@ private fun QuickAction(label: String, icon: androidx.compose.ui.graphics.vector
 private fun ServicesScreen(
     onYouTube: () -> Unit, onCalendar: () -> Unit, onCreateEvent: () -> Unit, onSettings: () -> Unit,
     onConnectApps: () -> Unit, onCreatorHub: () -> Unit, onDashboard: () -> Unit,
-    onSearchHub: () -> Unit, onLinkAgent: () -> Unit, onWebBrowser: () -> Unit, onDeviceControls: () -> Unit
+    onSearchHub: () -> Unit, onLinkAgent: () -> Unit, onAnyLinkConnect: () -> Unit, onWebBrowser: () -> Unit, onDeviceControls: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("SERVICES", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -995,6 +1001,7 @@ private fun ServicesScreen(
             QuickAction("Device & Privacy Dashboard", Icons.Default.Dashboard, onDashboard, Modifier.fillMaxWidth())
             QuickAction("Web & Image Search", Icons.Default.Search, onSearchHub, Modifier.fillMaxWidth())
             QuickAction("JARVIS Link Agent • Connect any website", Icons.Default.Link, onLinkAgent, Modifier.fillMaxWidth())
+            QuickAction("ANY LINK CONNECT • Save websites and app links", Icons.Default.AddLink, onAnyLinkConnect, Modifier.fillMaxWidth())
             QuickAction("Universal Website Browser", Icons.Default.Language, onWebBrowser, Modifier.fillMaxWidth())
             QuickAction("Network Controls • Data / Wi-Fi / Hotspot / Airplane", Icons.Default.Wifi, onDeviceControls, Modifier.fillMaxWidth())
             Text("Android may require you to tap the requested tile in Quick Settings. JARVIS never changes these protected settings silently.", color = Muted, fontSize = 10.sp)
