@@ -124,7 +124,14 @@ fun WebsiteBrowserScreen(onAskPage: (String) -> Unit) {
                             if (!request.isForMainFrame) return false
                             val target = request.url
                             val scheme = target.scheme.orEmpty().lowercase()
-                            if (scheme == "https" || scheme == "http") return false
+                            if (scheme == "https") return false
+                            if (scheme == "http") {
+                                return runCatching {
+                                    val external = android.content.Intent(android.content.Intent.ACTION_VIEW, target)
+                                    if (external.resolveActivity(ctx.packageManager) != null) ctx.startActivity(external)
+                                    true
+                                }.getOrDefault(true)
+                            }
                             if (scheme in setOf("javascript", "file", "content", "data", "about", "blob")) return true
                             return runCatching {
                                 val external = if (scheme == "intent") {
