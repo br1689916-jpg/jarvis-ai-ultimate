@@ -83,9 +83,13 @@ class MainActivity : ComponentActivity() {
     var incomingLink by mutableStateOf("")
 
     private fun captureIncomingLink(source: Intent?) {
+        val sharedStream = source?.let {
+            androidx.core.content.IntentCompat.getParcelableExtra(it, Intent.EXTRA_STREAM, Uri::class.java)
+        }
         val raw = source?.data?.toString()
             ?: source?.getStringExtra(Intent.EXTRA_TEXT)
                 ?.let { Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE).find(it)?.value }
+            ?: sharedStream?.toString()
             ?: return
         val candidate = raw.trim().trimEnd('.', ',', ')', ']', '}', '!')
         val uri = Uri.parse(candidate)
