@@ -320,6 +320,6 @@ private fun SocialOAuthCard() {
             Text(if (loading) "CHECKING..." else "REFRESH CONNECTION STATUS")
         }
         Text(connectionMessage, color = Color(0xFF91AEC3), fontSize = 10.sp)
-        Text("YouTube channel access currently requests read-only permission. Instagram access depends on the Meta app permissions and review status.", color = Color(0xFFFFC46B), fontSize = 10.sp)
+        Text("YouTube requests channel read, video upload and analytics scopes; Google consent/verification may be required. Instagram requests professional-account basics and insights permissions; Meta app review may be required.", color = Color(0xFFFFC46B), fontSize = 10.sp)
     }
 }
