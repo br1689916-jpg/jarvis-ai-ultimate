@@ -286,6 +286,19 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
         if (prompt.isBlank() || busy) return
         message = ""
         val normalizedPrompt = prompt.lowercase(Locale.ROOT)
+        val openLinkMatch = Regex("(?i)^(?:open|connect|visit|browse)(?:\\s+link)?\\s+(.+)$").matchEntire(prompt)
+        val requestedUrl = openLinkMatch?.groupValues?.getOrNull(1)?.let(::normalizeAgentUrl)
+        if (requestedUrl != null) {
+            (context as? MainActivity)?.incomingLink = requestedUrl
+            activeTab = "Link Agent"
+            val reply = "Opening $requestedUrl in JARVIS Link Agent. Review the website before approving any actions."
+            messages.add(ChatLine("YOU", prompt))
+            messages.add(ChatLine("JARVIS", reply))
+            ChatHistory.save(store, messages)
+            status = "LINK AGENT OPENING"
+            speak(reply)
+            return
+        }
         val asksForLens = listOf(
             "lens", "book question", "solve this page", "question from book",
             "photo ka answer", "page ka answer", "is page ke answer", "is page ka answer",
