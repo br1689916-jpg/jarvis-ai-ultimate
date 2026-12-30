@@ -137,7 +137,7 @@ fun WebsiteBrowserScreen(onAskPage: (String) -> Unit) {
                                 } else {
                                     val fallback = external.getStringExtra("browser_fallback_url")
                                     val fallbackUri = fallback?.let { android.net.Uri.parse(it) }
-                                    if (fallbackUri?.scheme.equals("https", true) && !fallbackUri.host.isNullOrBlank()) {
+                                    if (fallbackUri != null && fallbackUri.scheme.equals("https", true) && !fallbackUri.host.isNullOrBlank()) {
                                         view.loadUrl(fallbackUri.toString())
                                     }
                                 }
