@@ -1001,7 +1001,7 @@ private fun ServicesScreen(
             QuickAction("Device & Privacy Dashboard", Icons.Default.Dashboard, onDashboard, Modifier.fillMaxWidth())
             QuickAction("Web & Image Search", Icons.Default.Search, onSearchHub, Modifier.fillMaxWidth())
             QuickAction("JARVIS Link Agent • Connect any website", Icons.Default.Link, onLinkAgent, Modifier.fillMaxWidth())
-            QuickAction("ANY LINK CONNECT • Save websites and app links", Icons.Default.AddLink, onAnyLinkConnect, Modifier.fillMaxWidth())
+            QuickAction("ANY LINK CONNECT • Save websites and app links", Icons.Default.Link, onAnyLinkConnect, Modifier.fillMaxWidth())
             QuickAction("Universal Website Browser", Icons.Default.Language, onWebBrowser, Modifier.fillMaxWidth())
             QuickAction("Network Controls • Data / Wi-Fi / Hotspot / Airplane", Icons.Default.Wifi, onDeviceControls, Modifier.fillMaxWidth())
             Text("Android may require you to tap the requested tile in Quick Settings. JARVIS never changes these protected settings silently.", color = Muted, fontSize = 10.sp)
