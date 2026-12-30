@@ -53,6 +53,33 @@ internal fun extractAgentJson(response: String): JSONObject? {
     return null
 }
 
+internal fun isSafePublicAgentHost(rawHost: String): Boolean {
+    val host = rawHost.trim().lowercase(Locale.ROOT).trimEnd('.')
+    if (host.isBlank() || host == "localhost" || host.endsWith(".localhost") ||
+        host.endsWith(".local") || host.endsWith(".internal")) return false
+
+    // Reject literal non-public IPv4 ranges so the privileged WebView cannot be
+    // pointed directly at common router, loopback, link-local or private services.
+    val ipv4 = host.split('.')
+    if (ipv4.size == 4 && ipv4.all { it.toIntOrNull() in 0..255 }) {
+        val octets = ipv4.map { it.toInt() }
+        val a = octets[0]
+        val b = octets[1]
+        if (a == 0 || a == 10 || a == 127 || a >= 224 ||
+            (a == 169 && b == 254) ||
+            (a == 172 && b in 16..31) ||
+            (a == 192 && b == 168) ||
+            (a == 100 && b in 64..127)) return false
+    }
+    val ipv6 = host.removePrefix("[").removeSuffix("]")
+    if (':' in ipv6 && (ipv6 == "::" || ipv6 == "::1" ||
+        ipv6.startsWith("fc", true) || ipv6.startsWith("fd", true) ||
+        ipv6.startsWith("fe8", true) || ipv6.startsWith("fe9", true) ||
+        ipv6.startsWith("fea", true) || ipv6.startsWith("feb", true))) return false
+
+    return host.contains('.') && !host.startsWith('.') && !host.endsWith('.')
+}
+
 internal fun normalizeAgentUrl(raw: String): String? {
     val entered = raw.trim()
     if (entered.isBlank()) return null
@@ -67,7 +94,7 @@ internal fun normalizeAgentUrl(raw: String): String? {
         val uri = URI(candidate)
         require(uri.scheme.equals("https", true))
         require(!uri.host.isNullOrBlank() && uri.userInfo == null)
-        require(uri.host!!.contains('.') || uri.host.equals("localhost", true))
+        require(isSafePublicAgentHost(uri.host!!))
         require(uri.port == -1 || uri.port in 1..65535)
         uri.toASCIIString()
     }.getOrNull()
@@ -177,10 +204,10 @@ fun LinkAgentScreen(
                 const formMeta = [form?.action,form?.innerText].join(' ');
                 const loginFlow = /log ?in|sign ?in|authenticate|password|one.time|otp/i.test(formMeta);
                 const meta = [label,placeholder,e.name,e.id,e.getAttribute('autocomplete'),type].join(' ');
-                const sensitiveAction = /pay|purchase|buy|delete|remove|send|post|publish|confirm|checkout|log ?out|log ?in|sign ?in|authenticate/i.test(label);
+                const sensitiveAction = /pay|purchase|buy|delete|remove|send|post|publish|confirm|checkout|book|reserve|subscribe|transfer|withdraw|donate|log ?out|log ?in|sign ?in|authenticate/i.test(label);
                 if (e.disabled || type === 'hidden' || type === 'password' || blocked.test(meta) || loginFlow) return;
                 if (tag === 'input' && !['text','search','email','tel','url','number','checkbox','radio'].includes(type)) return;
-                if ((tag === 'button' || e.getAttribute('role') === 'button') && (type === 'submit' || sensitiveAction)) return;
+                if ((tag === 'button' || e.getAttribute('role') === 'button') && (type === 'submit' || sensitiveAction || (e.getAttribute('role') === 'button' && !!form))) return;
                 if (sensitiveAction) return;
                 const n = id++; e.setAttribute('data-jarvis-agent-id', String(n));
                 const options = tag === 'select' ? Array.from(e.options).slice(0,40).map(o => ({value:o.value,label:(o.textContent||'').trim().slice(0,100),disabled:o.disabled})) : [];
@@ -279,9 +306,9 @@ fun LinkAgentScreen(
                   e.checked = true; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); results.push('Selected '+(label||'radio option'));
                 } else if (a.type === 'scroll') {
                   e.scrollIntoView({behavior:'smooth',block:'center'}); results.push('Scrolled to '+(label||'element'));
-                } else if (a.type === 'click' && e.tagName === 'A' && /^https:\/\//i.test(e.href) && !/logout|delete|checkout|payment|purchase/i.test(e.href)) {
+                } else if (a.type === 'click' && e.tagName === 'A' && /^https:\/\//i.test(e.href) && !/logout|delete|checkout|payment|purchase|book|reserve|subscribe|transfer|withdraw|donate|send|publish/i.test(e.href)) {
                   e.click(); results.push('Opened '+(label || e.href));
-                } else if (a.type === 'click' && ((e.tagName === 'BUTTON' && type === 'button') || e.getAttribute('role') === 'button') && !/submit|pay|buy|delete|send|post|publish|checkout/i.test(label)) {
+                } else if (a.type === 'click' && ((e.tagName === 'BUTTON' && type === 'button') || (e.getAttribute('role') === 'button' && !form)) && !/submit|pay|buy|delete|send|post|publish|checkout|book|reserve|subscribe|transfer|withdraw|donate/i.test(label)) {
                   e.click(); results.push('Clicked '+(label || 'button'));
                 } else { results.push('Skipped action not allowed by safety rules'); }
               }
