@@ -51,11 +51,12 @@ fun AdvancedDashboardScreen(history: ChatHistoryStore, onClearHistory: () -> Uni
         }.getOrDefault("Unavailable")
     }
     val charging = remember(refreshCounter) {
-        val status = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)
-        when (status) {
-            android.os.BatteryManager.BATTERY_STATUS_CHARGING -> "Charging"
-            android.os.BatteryManager.BATTERY_STATUS_FULL -> "Fully charged"
-            android.os.BatteryManager.BATTERY_STATUS_DISCHARGING -> "On battery"
+        val intent = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        when (intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)) {
+            BatteryManager.BATTERY_STATUS_CHARGING -> "Charging"
+            BatteryManager.BATTERY_STATUS_FULL -> "Fully charged"
+            BatteryManager.BATTERY_STATUS_DISCHARGING -> "On battery"
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "Not charging"
             else -> "Status unavailable"
         }
     }
