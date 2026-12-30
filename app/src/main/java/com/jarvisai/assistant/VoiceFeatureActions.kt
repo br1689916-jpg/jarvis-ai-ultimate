@@ -210,6 +210,42 @@ object VoiceFeatureActions {
             }
         }
 
+        // Launch explicitly requested installed apps through Android's package manager.
+        val appShortcuts = listOf(
+            Triple("whatsapp", "com.whatsapp", listOf("whatsapp", "व्हाट्सएप")),
+            Triple("instagram", "com.instagram.android", listOf("instagram", "इंस्टाग्राम")),
+            Triple("youtube", "com.google.android.youtube", listOf("youtube", "यूट्यूब")),
+            Triple("chrome", "com.android.chrome", listOf("chrome", "क्रोम")),
+            Triple("maps", "com.google.android.apps.maps", listOf("maps", "google maps", "मैप्स", "गूगल मैप्स")),
+            Triple("gmail", "com.google.android.gm", listOf("gmail", "जीमेल")),
+            Triple("photos", "com.google.android.apps.photos", listOf("photos", "google photos", "गूगल फोटो")),
+            Triple("calendar", "com.google.android.calendar", listOf("calendar", "कैलेंडर")),
+            Triple("settings", "com.android.settings", listOf("settings", "सेटिंग", "सेटिंग्स")),
+            Triple("telegram", "org.telegram.messenger", listOf("telegram", "टेलीग्राम")),
+            Triple("spotify", "com.spotify.music", listOf("spotify", "स्पॉटिफाई")),
+            Triple("snapchat", "com.snapchat.android", listOf("snapchat", "स्नैपचैट")),
+            Triple("phone", "com.google.android.dialer", listOf("phone", "dialer", "फोन")),
+            Triple("messages", "com.google.android.apps.messaging", listOf("messages", "messaging", "मैसेज"))
+        )
+        val requestedApp = appShortcuts.firstOrNull { (_, _, aliases) ->
+            aliases.any { alias ->
+                lower == "open $alias" || lower == "launch $alias" || lower == "start $alias" ||
+                    lower == "$alias kholo" || lower == "$alias खोलो" ||
+                    lower == "खोलो $alias" || lower == "ओपन $alias"
+            }
+        }
+        if (requestedApp != null) {
+            val (label, packageName) = requestedApp
+            val launch = context.packageManager.getLaunchIntentForPackage(packageName)
+                ?: return "$label app is not installed or does not expose a launch screen."
+            return try {
+                context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Opening $label."
+            } catch (_: Exception) {
+                "Android could not open $label."
+            }
+        }
+
         // Restore direct voice shortcuts to common Google services.
         val googleServices = listOf(
             listOf("google maps", "maps kholo", "गूगल मैप", "गूगल मैप्स") to "https://maps.google.com/",
