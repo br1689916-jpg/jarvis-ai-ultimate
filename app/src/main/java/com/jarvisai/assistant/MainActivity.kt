@@ -304,11 +304,18 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
         message = ""
         val normalizedPrompt = prompt.lowercase(Locale.ROOT)
         val openLinkMatch = Regex("(?i)^(?:open|connect|visit|browse)(?:\\s+link)?\\s+(.+)$").matchEntire(prompt)
-        val requestedUrl = openLinkMatch?.groupValues?.getOrNull(1)?.let(::normalizeAgentUrl)
+        val rawRequestedLink = openLinkMatch?.groupValues?.getOrNull(1)?.trim()
+        val requestedUrl = rawRequestedLink?.let { raw ->
+            normalizeAgentUrl(raw) ?: runCatching {
+                val uri = Uri.parse(raw)
+                val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
+                if (raw.length <= 4096 && scheme in setOf("intent", "mailto", "tel", "sms", "smsto", "geo", "market", "whatsapp", "tg", "instagram", "youtube", "spotify")) raw else null
+            }.getOrNull()
+        }
         if (requestedUrl != null) {
             (context as? MainActivity)?.incomingLink = requestedUrl
             activeTab = "Link Agent"
-            val reply = "Opening $requestedUrl in JARVIS Link Agent. Review the website before approving any actions."
+            val reply = "Opening $requestedUrl in JARVIS Link Agent. Review the website or use Android app handoff for app links before approving actions."
             messages.add(ChatLine("YOU", prompt))
             messages.add(ChatLine("JARVIS", reply))
             ChatHistory.save(store, messages)
