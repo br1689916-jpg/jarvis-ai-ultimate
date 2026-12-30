@@ -118,12 +118,23 @@ object AiEngine {
         }
     }
 
-    private fun executeWithRetry(request: Request): String {
+    private fun executeWithRetry(request: Request, groundingFallback: Request? = null): String {
         var lastFailure: Exception? = null
         for (attempt in 0..2) {
             try {
                 client.newCall(request).execute().use { response ->
                     if (response.isSuccessful) return response.body?.string().orEmpty()
+                    val rawError = response.body?.string().orEmpty()
+                    val groundingLimit = response.code == 429 && groundingFallback != null &&
+                        listOf("grounding", "google search", "google_search", "billing", "free tier")
+                            .any { rawError.contains(it, ignoreCase = true) }
+                    if (groundingLimit) {
+                        client.newCall(groundingFallback!!).execute().use { fallbackResponse ->
+                            val fallbackBody = fallbackResponse.body?.string().orEmpty()
+                            if (fallbackResponse.isSuccessful) return fallbackBody
+                            throw IllegalStateException(providerError(fallbackResponse.code, fallbackBody))
+                        }
+                    }
                     val failure = IllegalStateException("HTTP ${response.code}")
                     if ((response.code == 429 || response.code in 500..599) && attempt < 2) {
                         lastFailure = failure
@@ -198,7 +209,20 @@ object AiEngine {
                         JSONObject().put("mimeType", "image/jpeg").put("data", imageBase64)))
                 }
                 contents.put(JSONObject().put("role", "user").put("parts", userParts))
-                body = JSONObject().put("contents", contents)
+                val assistantRules = """
+                    You are JARVIS, a careful, friendly and accurate assistant.
+                    Answer the exact question asked; do not invent facts, names, prices, dates or sources.
+                    Use clear, complete answers in the user's language (Hindi, English or Hinglish).
+                    For school questions, preserve the original question meaning and give numbered, age-appropriate answers.
+                    For current facts, local business details, ticket prices, schedules and news, use Google Search grounding when available.
+                    If a current price or fact cannot be verified, say clearly that it could not be verified.
+                    For image requests, never pretend a text answer is an image.
+                    Be concise but useful.
+                """.trimIndent()
+                body = JSONObject()
+                    .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", assistantRules))))
+                    .put("contents", contents)
+                    .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
                     .put("generationConfig", JSONObject().put("temperature", 0.7).put("maxOutputTokens", 2048))
                 builder.header("x-goog-api-key", key)
             }
@@ -257,7 +281,11 @@ object AiEngine {
                 !address.isMulticastAddress
         }) { "Private or local API endpoints are not allowed" }
         val request = builder.url(url).post(body.toString().toRequestBody(jsonType)).build()
-        val raw = executeWithRetry(request)
+        val groundingFallback = if (provider == "Gemini") {
+            val fallbackBody = JSONObject(body.toString()).apply { remove("tools") }
+            request.newBuilder().post(fallbackBody.toString().toRequestBody(jsonType)).build()
+        } else null
+        val raw = executeWithRetry(request, groundingFallback)
         val obj = JSONObject(raw)
             return when (provider) {
                 "Gemini" -> {
