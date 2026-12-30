@@ -111,6 +111,9 @@ object VoiceFeatureActions {
             listOf("wi-fi", "wifi", "वाइफाइ", "वाईफाई", "वाई फाई").any { lower.contains(it) } -> "Wi-Fi"
             listOf("hotspot", "hot spot", "हॉटस्पॉट", "हॉट स्पॉट").any { lower.contains(it) } -> "Hotspot"
             listOf("airplane mode", "flight mode", "एयरप्लेन मोड", "फ्लाइट मोड").any { lower.contains(it) } -> "Airplane mode"
+            listOf("bluetooth", "ब्लूटूथ").any { lower.contains(it) } -> "Bluetooth"
+            listOf("do not disturb", "dnd", "disturb mode", "डू नॉट डिस्टर्ब", "परेशान मत करो").any { lower.contains(it) } -> "Do Not Disturb"
+            listOf("auto rotate", "screen rotation", "rotation lock", "ऑटो रोटेट", "स्क्रीन घुमाना").any { lower.contains(it) } -> "Auto-rotate"
             else -> null
         }
         val asksToToggle = listOf(
