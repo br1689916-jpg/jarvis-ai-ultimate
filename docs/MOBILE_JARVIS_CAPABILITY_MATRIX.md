@@ -22,7 +22,7 @@ This checklist defines mobile-compatible capabilities inspired by the fictional 
 | Device dashboard | Battery/network, Android version, memory, permissions, voice controls, diagnostics | Refresh live values; service health and permission recovery |
 | Privacy/login | Encrypted local preferences/history and login gate | Audit export/delete coverage and migration compatibility |
 | Image studio | Gemini image generation/edit path | Verify current model/API behavior and failure recovery |
-| Creator/social | YouTube/Instagram OAuth hooks, app launch and share-sheet handoff | Direct publishing/insights depend on API scopes, app review, account eligibility and secrets |
+| Creator/social | YouTube/Instagram OAuth flow, direct private YouTube upload, YouTube Analytics, Instagram professional-account insights, app launch and share-sheet handoff | Cloudflare Worker deployment and provider approval still required; Instagram direct media publishing needs public media hosting and a publish workflow; revenue metrics are not payout guarantees |
 | Video editing | No complete in-app timeline/edit/export workflow verified | Trim, crop, captions, audio, effects, render/export remain to be implemented |
 | Smart home/IoT | No verified device-control integration | Requires explicit Home Assistant/Matter or vendor integration and scoped credentials |
 | Calendar/comms | App/service shortcuts and Android handoffs | Full workflows require scoped Android APIs or official OAuth integrations |
