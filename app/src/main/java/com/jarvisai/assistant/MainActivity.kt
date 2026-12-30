@@ -79,7 +79,7 @@ private val Green = Color(0xFF00E6B0)
 private val Line = Color(0xFF12364B)
 
 /** Allow app-owned deep links for explicit Android handoff, but never script or local-resource schemes. */
-private fun isSafeExternalAppScheme(scheme: String): Boolean {
+internal fun isSafeExternalAppScheme(scheme: String): Boolean {
     val normalized = scheme.lowercase(Locale.ROOT)
     return normalized.matches(Regex("^[a-z][a-z0-9+.-]{0,31}$")) &&
         normalized !in setOf("http", "https", "javascript", "file", "content", "data", "about", "blob", "chrome", "resource")
@@ -315,7 +315,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
         val openLinkPrefix = Regex("(?i)^(?:open|connect|visit|browse)(?:\\s+link)?\\s+").find(prompt)
         val linkCommandBody = openLinkPrefix?.let { prompt.substring(it.range.last + 1).trim() }
         val linkMatch = linkCommandBody?.let {
-            Regex("(?i)(?:https?://|www\\.)[^\\s]+|[a-z0-9.-]+\\.[a-z]{2,}(?:/[^\\s]*)?|(?:intent|mailto|tel|sms|smsto|geo|market|whatsapp|tg|instagram|youtube|spotify):[^\\s]+").find(it)
+            Regex("(?i)(?:https?://|www\\.)[^\\s]+|[a-z0-9.-]+\\.[a-z]{2,}(?:/[^\\s]*)?|[a-z][a-z0-9+.-]*://[^\\s]+|(?:mailto|tel|sms|smsto|geo|market):[^\\s]+").find(it)
         }
         val rawRequestedLink = linkMatch?.value?.trim()?.trimEnd('.', ',', ')', ']', '}', '!')
         val requestedTask = if (linkMatch != null && linkCommandBody != null) {
