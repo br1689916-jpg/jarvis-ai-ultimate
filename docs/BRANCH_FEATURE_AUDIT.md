@@ -1,0 +1,50 @@
+# JARVIS branch feature audit
+
+Audit target: ultimate/all-mobile-features  
+Audit date: 2026-12-30
+
+The 24 non-target branches were compared against the target branch. Core Android files overlap heavily, so this audit does not blindly merge branch snapshots over newer code. Feature-equivalent implementations are retained in the target branch; where a branch has a distinct implementation, its behavior is reviewed before porting.
+
+## Branch disposition
+
+| Branch | Feature area | Target-branch disposition |
+|---|---|---|
+| ads/build312-artifact1-banner | Banner ads and build workflow | Banner component and current workflow are present; old workflow/artifact changes are superseded. |
+| ads/build312-free-banner | Banner ads | Banner component is present; old build configuration is superseded. |
+| feature/build313-chat-copy-tts-attachments | Chat copy, TTS, attachments | Current chat includes copy/speech and richer inline attachment extraction. |
+| feature/build314-attachment-expansion | Photo/video/file attachments | Current attachment reader handles images, sampled video frames, up to six PDF pages, text, and Office Open XML text extraction; this supersedes the branch's single-frame/first-page helper. |
+| feature/build342-wake-popup-voice-control | Wake word and voice control | Current wake service includes retry handling and Android accessibility voice controls. |
+| feature/instagram-youtube-integration | Social OAuth | Current Connect Apps and Worker retain Google/YouTube and Instagram OAuth. YouTube channel access is read-only; Instagram publishing/insights APIs are not fully implemented merely by connecting an account. |
+| feature/jarvis-complete-dashboard-login | Dashboard and password gate | Current dashboard and PBKDF2 password gate are retained, including legacy PIN/SHA-256 migration. |
+| feature/jarvis-creator-hub | Creator Hub | Creator Hub video sharing is present. Facebook publishing UI from that branch is intentionally not copied because the product requirement excludes Facebook. |
+| feature/jarvis-lens-and-core-fixes | Lens/core fixes | Behind the target branch; no unique commits to port. |
+| feature/jarvis-lens-translate-search-talk | Lens translate/search/talk | Current Lens combines Lens Tools and photo/vision analysis; Hindi/English OCR, translate, search, talk and history are in the existing tools screen. |
+| feature/jarvis-voice-tools-ocr-reminders | Voice shortcuts, OCR, reminders | Current OCR and WorkManager reminders are retained. Expanded English/Hindi/Hinglish reminder parsing is being integrated through the persistent reminder manager. |
+| feature/mobile-jarvis-expansion-audit | Mobile feature audit docs | Documentation-only branch and behind the target branch. |
+| feature/voice-ocr-reminders | Voice OCR/reminders | Superseded by current OCR and persistent WorkManager reminder implementation. |
+| fix/all-old-features-plus-lens-tools | Preserve old features and Lens tools | Current implementation has newer AI/provider, security, attachment, and Lens code; branch snapshots are not overlaid on newer core files. |
+| fix/build322-admob-banner | AdMob banner | Banner component and current build configuration are present. |
+| fix/hey-jarvis-popup-only-after-wake | Wake popup timing | Target branch now defaults to showing the overlay only after wake detection; users can opt into a pre-wake panel in Settings. |
+| fix/jarvis-audit-hardening | AI/accessibility hardening | Target branch retains stricter HTTPS endpoint validation, provider handling, and safer accessibility typing/scroll behavior. |
+| fix/jarvis-audit-hardening-20261204 | Security/reliability | Superseded by newer target-branch AI, storage, and accessibility code. |
+| fix/lens-answers-bike-image-search | Lens answers and image search | Current Lens and image-search activity are present; no blind overwrite of the newer implementations. |
+| fix/real-bike-image-search | Real image search | Current image-search implementation is present; branch snapshots are superseded. |
+| fix/security-reliability-92 | Security/reliability | Current security and accessibility implementation is newer; voice reminder parsing is being ported into the current persistent reminder flow. |
+| integration/all-branches-feature-audit | Integration baseline | Behind the target branch; no unique commits to port. |
+| integration/build306-all14-preserve | Older all-branches integration | Target branch is newer; old workflow/wake service snapshots are not overlaid. |
+| main | Older baseline | Target branch contains later app features and fixes; no blind reset to this baseline. |
+
+## Current work added during this audit
+
+- Link Agent and Website Browser hand off supported Android app/deep links to the OS resolver; HTTPS pages remain in the in-app browser. Unsafe schemes are blocked and intent:// web fallbacks are accepted only when they are HTTPS.
+- Link Agent can explicitly open a pasted app/deep link using an installed Android handler.
+- Voice shortcuts can open common installed Android apps.
+- Voice reminders accept additional English, Hindi and Hinglish time phrases and route through the existing WorkManager-based reminder scheduler.
+- Wake overlay now defaults to appearing only after Hey JARVIS; the previous always-visible mode remains user-selectable.
+
+## Known integration boundaries
+
+- Arbitrary services do not share one universal account-connect API. OAuth, permissions, provider app review, and service-specific APIs are required.
+- The current social backend supports Google/YouTube OAuth and Instagram OAuth status. YouTube channel access is read-only; a connected status is not proof that uploads, insights, monetization, or every Instagram operation is available.
+- Website automation remains user-approved and blocks passwords, OTPs, payments, publishing, sending and deletion actions.
+- Android system restrictions and each installed app's policies remain in force; no feature bypasses them.
