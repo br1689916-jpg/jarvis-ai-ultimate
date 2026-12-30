@@ -56,6 +56,7 @@ object VoiceFeatureActions {
     fun handle(context: Context, store: SecureStore, raw: String): String? {
         val q = raw.trim()
         val lower = q.lowercase(Locale.ROOT)
+        StarkRoutineEngine.handle(context, store, q)?.let { return it }
         val affection = lower.replace(Regex("[.!?,।❤️💕]+"), "").trim()
         if (affection in setOf("i love you", "love you", "i love u", "luv u",
                 "आई लव यू", "मैं तुमसे प्यार करता हूं", "मैं तुमसे प्यार करती हूं",
