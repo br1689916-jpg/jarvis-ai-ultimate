@@ -39,7 +39,7 @@ The 24 non-target branches were compared against the target branch. Core Android
 - Link Agent and Website Browser hand off supported Android app/deep links to the OS resolver; HTTPS pages remain in the in-app browser. Unsafe schemes are blocked and intent:// web fallbacks are accepted only when they are HTTPS.
 - Link Agent can explicitly open a pasted app/deep link using an installed Android handler.
 - Link Agent can analyze a user-approved visible page snapshot and propose up to five reviewed actions per step: fill ordinary non-login fields, click safe HTTPS links/non-submit buttons, choose existing dropdown options, toggle ordinary checkboxes/radio options, and scroll to visible elements. It never reads current form-field values into the AI snapshot and rechecks login, submit, payment, purchase, deletion, publishing, sending, and other consequential-action blocks at execution time.
-- Voice shortcuts can open common installed Android apps and invoke supported Android lock-screen, screenshot, power-menu, and split-screen actions through Accessibility.
+- Voice shortcuts can open common installed Android apps, control media volume, and invoke supported Android lock-screen, screenshot, power-menu, and split-screen actions through Accessibility.
 - The selectable AI provider list is limited to Gemini, Groq, and OpenRouter; older provider engines remain in code for backward compatibility but are no longer selectable.
 - Voice reminders accept additional English, Hindi and Hinglish time phrases and route through the existing WorkManager-based reminder scheduler.
 - Wake overlay now defaults to appearing only after Hey JARVIS; the previous always-visible mode remains user-selectable.
