@@ -48,6 +48,6 @@ The 24 non-target branches were compared against the target branch. Core Android
 ## Known integration boundaries
 
 - Arbitrary services do not share one universal account-connect API. OAuth, permissions, provider app review, and service-specific APIs are required.
-- The current social backend supports Google/YouTube OAuth and Instagram OAuth status. YouTube channel access is read-only; a connected status is not proof that uploads, insights, monetization, or every Instagram operation is available.
+- The current social backend supports Google/YouTube OAuth and Instagram OAuth status. YouTube channel access is read-only; a connected status is not proof that uploads, insights, monetization, or every Instagram operation is available. Firebase Functions/Firestore/Storage scaffolding from the social branch is also retained, but its OAuth callbacks, publishing, analytics, scheduling, and token lifecycle are not implemented until Firebase/provider setup and end-to-end tests are completed.
 - Website automation remains user-approved and blocks passwords, OTPs, payments, publishing, sending and deletion actions.
 - Android system restrictions and each installed app's policies remain in force; no feature bypasses them.
