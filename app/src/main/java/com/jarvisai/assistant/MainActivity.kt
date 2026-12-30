@@ -312,6 +312,17 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
             speak(localAction)
             return
         }
+        val accessibilityAction = runCatching {
+            JarvisAccessibilityService.instance?.runVoiceCommand(prompt)
+        }.onFailure { recordDiagnostic(context, "Accessibility voice command failed") }.getOrNull()
+        if (!accessibilityAction.isNullOrBlank()) {
+            messages.add(ChatLine("YOU", prompt))
+            messages.add(ChatLine("JARVIS", accessibilityAction))
+            ChatHistory.save(store, messages)
+            status = "PHONE ACTION COMPLETED"
+            speak(accessibilityAction)
+            return
+        }
         messages.add(ChatLine("YOU", prompt))
         ChatHistory.save(store, messages)
         val requestProvider = provider
