@@ -3,6 +3,8 @@ package com.jarvisai.assistant
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.AlarmClock
+import android.provider.CalendarContract
 import java.net.URLEncoder
 import java.util.Locale
 
@@ -90,6 +92,78 @@ object VoiceFeatureActions {
                 return "YouTube search opened for: $query. Select a result to play."
             }
         }
+        // Stark-inspired hands-free phone actions. Android opens the system UI;
+        // the user reviews and confirms the alarm, timer or calendar event.
+        val alarmMatch = Regex(
+            "(?i)^(?:(?:set|create)\\s+alarm(?:\\s+for)?|alarm\\s+lagao|alarm\\s+set\\s+karo)\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?$"
+        ).matchEntire(q)
+        if (alarmMatch != null) {
+            var hour = alarmMatch.groupValues[1].toIntOrNull() ?: return "Please say a valid alarm time."
+            val minute = alarmMatch.groupValues[2].ifBlank { "0" }.toIntOrNull() ?: return "Please say a valid alarm time."
+            val meridiem = alarmMatch.groupValues[3].lowercase(Locale.ROOT)
+            if (hour !in 1..12 || minute !in 0..59) return "Please say a valid alarm time."
+            if (meridiem == "pm" && hour < 12) hour += 12
+            if (meridiem == "am" && hour == 12) hour = 0
+            return try {
+                context.startActivity(Intent(AlarmClock.ACTION_SET_ALARM)
+                    .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                    .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, "JARVIS alarm")
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Clock app opened with your alarm time. Please review and save it."
+            } catch (_: Exception) { "No compatible Clock app is available to set this alarm." }
+        }
+
+        val timerMatch = Regex(
+            "(?i)^(?:(?:set\\s+)?timer(?:\\s+for)?|timer\\s+lagao)\\s+(\\d+)\\s*(seconds?|minutes?|hours?)$"
+        ).matchEntire(q)
+        if (timerMatch != null) {
+            val amount = timerMatch.groupValues[1].toIntOrNull() ?: return "Please say a valid timer duration."
+            val unit = timerMatch.groupValues[2].lowercase(Locale.ROOT)
+            val seconds = when {
+                unit.startsWith("hour") -> amount * 3600
+                unit.startsWith("minute") -> amount * 60
+                else -> amount
+            }
+            if (seconds !in 1..86400) return "Timer duration must be between 1 second and 24 hours."
+            return try {
+                context.startActivity(Intent(AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, "JARVIS timer")
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Clock app opened with your timer. Please review and start it."
+            } catch (_: Exception) { "No compatible Clock app is available to set a timer." }
+        }
+
+        val calendarMatch = Regex(
+            "(?i)^(?:create|add|schedule)\\s+(?:a\\s+)?(?:calendar\\s+)?event(?:\\s+titled)?\\s+(.+)$"
+        ).matchEntire(q)
+        if (calendarMatch != null) {
+            val title = calendarMatch.groupValues[1].trim().take(120)
+            if (title.isBlank()) return "Please say the calendar event title."
+            return try {
+                context.startActivity(Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+                    .putExtra(CalendarContract.Events.TITLE, title)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Calendar opened with a draft event: $title. Add the date and time, then save it."
+            } catch (_: Exception) { "No compatible Calendar app is available." }
+        }
+
+        val directionsMatch = Regex("(?i)^(?:navigate|directions|route)\\s+to\\s+(.+)$").matchEntire(q)
+        if (directionsMatch != null) {
+            val destination = directionsMatch.groupValues[1].trim()
+            if (destination.isNotBlank()) {
+                val encoded = URLEncoder.encode(destination, "UTF-8")
+                return try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$encoded"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "Opening navigation to $destination."
+                } catch (_: Exception) { "No compatible navigation app is available." }
+            }
+        }
+
         val reminderPatterns = listOf(
             Regex("(?i)^remind me to (.+) in (\\d+) minutes?$"),
             Regex("(?i)^remind me to (.+) in (\\d+) hours?$"),
