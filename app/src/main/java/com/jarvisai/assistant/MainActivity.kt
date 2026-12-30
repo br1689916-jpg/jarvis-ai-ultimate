@@ -302,6 +302,21 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
             status = "JARVIS LENS READY"
             return
         }
+        val reminderRequest = VoiceFeatureActions.parseReminder(prompt)
+        if (reminderRequest != null) {
+            val (reminderTitle, delayMinutes) = reminderRequest
+            scheduleReminder(reminderTitle, delayMinutes)
+            val confirmation = when {
+                pendingReminder != null -> "Please allow notifications; JARVIS will schedule the reminder after permission is granted."
+                status == "REMINDER SCHEDULED" -> "Reminder set: $reminderTitle in $delayMinutes minutes."
+                else -> "JARVIS could not schedule this reminder. Check notification permission and try again."
+            }
+            messages.add(ChatLine("YOU", prompt))
+            messages.add(ChatLine("JARVIS", confirmation))
+            ChatHistory.save(store, messages)
+            speak(confirmation)
+            return
+        }
         val localAction = runCatching { VoiceFeatureActions.handle(context, store, prompt) }
             .onFailure { recordDiagnostic(context, "Voice action failed") }.getOrNull()
         if (!localAction.isNullOrBlank()) {
