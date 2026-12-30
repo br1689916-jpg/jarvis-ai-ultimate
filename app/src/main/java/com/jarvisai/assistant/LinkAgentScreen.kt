@@ -61,7 +61,8 @@ internal fun isSafePublicAgentHost(rawHost: String): Boolean {
     // Reject literal non-public IPv4 ranges so the privileged WebView cannot be
     // pointed directly at common router, loopback, link-local or private services.
     val ipv4 = host.split('.')
-    if (ipv4.size == 4 && ipv4.all { it.toIntOrNull() in 0..255 }) {
+    if (host.all { it.isDigit() || it == '.' } && (ipv4.size != 4 || ipv4.any { part -> part.toIntOrNull()?.let { it !in 0..255 } != false })) return false
+    if (ipv4.size == 4 && ipv4.all { part -> part.toIntOrNull()?.let { it in 0..255 } == true }) {
         val octets = ipv4.map { it.toInt() }
         val a = octets[0]
         val b = octets[1]
