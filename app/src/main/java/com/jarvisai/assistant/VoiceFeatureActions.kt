@@ -56,6 +56,7 @@ object VoiceFeatureActions {
     fun handle(context: Context, store: SecureStore, raw: String): String? {
         val q = raw.trim()
         val lower = q.lowercase(Locale.ROOT)
+        CalendarAgendaReader.parseRange(q)?.let { range -> return CalendarAgendaReader.read(context, range) }
         StarkRoutineEngine.handle(context, store, q)?.let { return it }
         val affection = lower.replace(Regex("[.!?,।❤️💕]+"), "").trim()
         if (affection in setOf("i love you", "love you", "i love u", "luv u",
