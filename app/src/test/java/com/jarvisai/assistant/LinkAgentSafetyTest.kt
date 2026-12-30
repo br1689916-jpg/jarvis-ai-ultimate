@@ -31,6 +31,25 @@ class LinkAgentSafetyTest {
         assertNull(normalizeAgentUrl("https://not a host"))
     }
 
+    @Test fun rejectsPrivateAndLocalNetworkDestinations() {
+        listOf(
+            "http://127.0.0.1",
+            "http://10.0.0.8/admin",
+            "http://192.168.1.1",
+            "http://172.16.0.1",
+            "http://169.254.169.254",
+            "http://localhost",
+            "http://printer.local",
+            "http://service.internal",
+            "http://[::1]"
+        ).forEach { assertNull("Should reject $it", normalizeAgentUrl(it)) }
+    }
+
+    @Test fun allowsPublicDomainAndPublicIp() {
+        assertEquals("https://example.org/path", normalizeAgentUrl("example.org/path"))
+        assertEquals("https://8.8.8.8", normalizeAgentUrl("https://8.8.8.8"))
+    }
+
     @Test fun extractsJsonFromMarkdownAndIgnoresBracesInsideStrings() {
         val parsed = extractAgentJson(
             """Result:
