@@ -266,7 +266,7 @@ fun LinkAgentScreen(
                 const form = e.closest('form');
                 const formMeta = [form?.action,form?.innerText].join(' ');
                 const meta = [label,e.getAttribute('placeholder'),e.name,e.id,e.getAttribute('autocomplete'),type,formMeta].join(' ');
-                if (/password|passwd|otp|one.time|cvv|card.number|credit.card|debit.card|secret|token|pay|purchase|buy|delete|remove|send|post|publish|checkout|log ?out|log ?in|sign ?in|authenticate/i.test(meta)) { results.push('Blocked sensitive action'); continue; }
+                if (type === 'submit' || /password|passwd|otp|one.time|cvv|card.number|credit.card|debit.card|secret|token|pay|purchase|buy|delete|remove|send|post|publish|checkout|confirm|place.order|book.now|subscribe|transfer|withdraw|donate|log ?out|log ?in|sign ?in|authenticate/i.test(meta)) { results.push('Blocked sensitive action'); continue; }
                 if (a.type === 'fill' && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') && ['text','search','email','tel','url','number'].includes(type) && typeof a.value === 'string' && a.value.length <= 500 && !/password|passwd|otp|cvv|credit.card|debit.card|bank|upi/i.test(a.value)) {
                   e.focus(); e.value = a.value; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); results.push('Filled '+(label || 'text field'));
                 } else if (a.type === 'select' && e.tagName === 'SELECT' && Array.from(e.options).some(o => !o.disabled && (o.value === a.value || (o.textContent||'').trim() === a.value))) {
