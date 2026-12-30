@@ -28,7 +28,7 @@ object AccessibilityCommandPolicy {
                     type == Character.COMBINING_SPACING_MARK.toInt() ||
                     type == Character.ENCLOSING_MARK.toInt()
             }
-            .replace(Regex("\s+"), " ")
+            .replace(Regex("\\s+"), " ")
             .trim()
         return cleaned.removePrefix("please ").removePrefix("कृपया ").trim()
     }
