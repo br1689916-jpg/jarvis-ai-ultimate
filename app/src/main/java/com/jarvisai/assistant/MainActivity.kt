@@ -162,14 +162,16 @@ class MainActivity : ComponentActivity() {
 private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val storedProvider = store.get("provider", "Gemini")
+    val storedProviderSupported = storedProvider in listOf("Gemini", "Groq", "OpenRouter")
     var provider by remember {
-        mutableStateOf(store.get("provider", "Gemini").takeIf { it in listOf("Gemini", "Groq", "OpenRouter") } ?: "Gemini")
+        mutableStateOf(if (storedProviderSupported) storedProvider else "Gemini")
     }
     LaunchedEffect(provider) { store.put("provider", provider) }
-    var apiKey by remember { mutableStateOf(store.get("apiKey_${provider}", store.get("apiKey", ""))) }
+    var apiKey by remember { mutableStateOf(store.get("apiKey_${provider}", if (storedProviderSupported) store.get("apiKey", "") else "")) }
     var model by remember {
         mutableStateOf(
-            store.get("model_$provider", if (provider == "Gemini") store.get("model", defaultModel(provider)) else defaultModel(provider)).let {
+            store.get("model_$provider", if (provider == "Gemini" && storedProviderSupported) store.get("model", defaultModel(provider)) else defaultModel(provider)).let {
                 when {
                     provider == "Groq" && it == "llama-3.3-70b-versatile" -> "openai/gpt-oss-120b"
                     provider == "Gemini" && it == "gemini-2.0-flash" -> "gemini-3.8-flash"
@@ -178,7 +180,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
             }
         )
     }
-    var endpoint by remember { mutableStateOf(store.get("endpoint_${provider}", store.get("endpoint", ""))) }
+    var endpoint by remember { mutableStateOf(store.get("endpoint_${provider}", if (storedProviderSupported) store.get("endpoint", "") else "")) }
     var voiceLanguage by remember { mutableStateOf(store.get("voiceLanguage", "Hindi")) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
