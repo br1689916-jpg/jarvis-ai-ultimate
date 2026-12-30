@@ -38,18 +38,41 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
-fun JarvisVideoEditorScreen() {
+fun JarvisVideoEditorScreen(store: SecureStore) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var source by remember { mutableStateOf<Uri?>(null) }
     var startSeconds by remember { mutableStateOf("0") }
     var endSeconds by remember { mutableStateOf("30") }
+    var captionPrompt by remember { mutableStateOf("") }
     var caption by remember { mutableStateOf("") }
     var effect by remember { mutableStateOf("Original") }
     var rotation by remember { mutableStateOf("0°") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Select a video to start editing.") }
     var exported by remember { mutableStateOf<Uri?>(null) }
+    fun generateAiCaption() {
+        if (busy || captionPrompt.isBlank()) return
+        val provider = store.get("provider", "Gemini")
+        val key = store.get("apiKey_${provider}", store.get("apiKey", ""))
+        val model = store.get("model_${provider}", when (provider) { "Groq" -> "openai/gpt-oss-120b"; "OpenRouter" -> "openai/gpt-4o-mini"; else -> "gemini-3.8-flash" })
+        val endpoint = store.get("endpoint_${provider}", "")
+        if (key.isBlank()) { status = "Set your AI provider API key in Settings to generate a caption."; return }
+        busy = true
+        status = "JARVIS is drafting a short video caption…"
+        scope.launch {
+            try {
+                caption = withContext(Dispatchers.IO) {
+                    AiEngine.chat(provider, key, model, endpoint, emptyList(),
+                        "Write one concise, engaging, accurate on-screen video caption (maximum 100 characters) for this user-provided description. Do not invent facts or hashtags. Return only the caption.\n\n" + captionPrompt.take(500))
+                }.take(120)
+                status = "AI caption draft ready. Review or edit it before exporting."
+            } catch (e: Exception) {
+                status = e.message?.take(200) ?: "AI caption generation failed."
+            } finally { busy = false }
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         source = uri
         exported = null
@@ -148,7 +171,9 @@ fun JarvisVideoEditorScreen() {
                 }
             }
         }
-        OutlinedTextField(value = caption, onValueChange = { caption = it.take(120) }, label = { Text("Caption overlay (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedTextField(value = captionPrompt, onValueChange = { captionPrompt = it.take(500) }, label = { Text("Describe your video for an AI caption") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        OutlinedButton(onClick = { generateAiCaption() }, enabled = !busy && captionPrompt.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("GENERATE AI CAPTION") }
+        OutlinedTextField(value = caption, onValueChange = { caption = it.take(120) }, label = { Text("On-screen caption (review/edit before export)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
         Button(onClick = { exportVideo() }, enabled = source != null && !busy, modifier = Modifier.fillMaxWidth()) {
             Text(if (busy) "RENDERING..." else "EXPORT MP4")
         }
