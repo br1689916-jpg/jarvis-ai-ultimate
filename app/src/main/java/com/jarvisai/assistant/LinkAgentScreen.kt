@@ -172,11 +172,15 @@ fun LinkAgentScreen(
                 const tag = e.tagName.toLowerCase(), type = (e.type || '').toLowerCase();
                 const label = safeText(e);
                 const placeholder = e.getAttribute('placeholder') || '';
+                const form = e.closest('form');
+                const formMeta = [form?.action,form?.innerText].join(' ');
+                const loginFlow = /log ?in|sign ?in|authenticate|password|one.time|otp/i.test(formMeta);
                 const meta = [label,placeholder,e.name,e.id,e.getAttribute('autocomplete'),type].join(' ');
-                if (e.disabled || type === 'hidden' || type === 'password' || blocked.test(meta)) return;
+                const sensitiveAction = /pay|purchase|buy|delete|remove|send|post|publish|confirm|checkout|log ?out|log ?in|sign ?in|authenticate/i.test(label);
+                if (e.disabled || type === 'hidden' || type === 'password' || blocked.test(meta) || loginFlow) return;
                 if (tag === 'input' && !['text','search','email','tel','url','number','checkbox','radio'].includes(type)) return;
-                if ((tag === 'button' || e.getAttribute('role') === 'button') && (type === 'submit' || /pay|purchase|buy|delete|remove|send|post|publish|confirm|checkout|log ?out/i.test(label))) return;
-                if (/pay|purchase|buy|delete|remove|send|post|publish|checkout|log ?out/i.test(label)) return;
+                if ((tag === 'button' || e.getAttribute('role') === 'button') && (type === 'submit' || sensitiveAction)) return;
+                if (sensitiveAction) return;
                 const n = id++; e.setAttribute('data-jarvis-agent-id', String(n));
                 const options = tag === 'select' ? Array.from(e.options).slice(0,40).map(o => ({value:o.value,label:(o.textContent||'').trim().slice(0,100),disabled:o.disabled})) : [];
                 elements.push({id:n,tag:tag,type:type,label:label,placeholder:placeholder,href:tag==='a'?e.href:'',checked:!!e.checked,options:options});
@@ -259,8 +263,10 @@ fun LinkAgentScreen(
                 if (!e || e.disabled) { results.push('Skipped unavailable element '+a.id); continue; }
                 const label = (e.innerText || e.getAttribute('aria-label') || e.getAttribute('placeholder') || '').trim();
                 const type = (e.type || '').toLowerCase();
-                const meta = [label,e.getAttribute('placeholder'),e.name,e.id,e.getAttribute('autocomplete'),type].join(' ');
-                if (/password|passwd|otp|one.time|cvv|card.number|credit.card|debit.card|secret|token|pay|purchase|buy|delete|remove|send|post|publish|checkout|log ?out/i.test(meta)) { results.push('Blocked sensitive action'); continue; }
+                const form = e.closest('form');
+                const formMeta = [form?.action,form?.innerText].join(' ');
+                const meta = [label,e.getAttribute('placeholder'),e.name,e.id,e.getAttribute('autocomplete'),type,formMeta].join(' ');
+                if (/password|passwd|otp|one.time|cvv|card.number|credit.card|debit.card|secret|token|pay|purchase|buy|delete|remove|send|post|publish|checkout|log ?out|log ?in|sign ?in|authenticate/i.test(meta)) { results.push('Blocked sensitive action'); continue; }
                 if (a.type === 'fill' && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') && ['text','search','email','tel','url','number'].includes(type) && typeof a.value === 'string' && a.value.length <= 500 && !/password|passwd|otp|cvv|credit.card|debit.card|bank|upi/i.test(a.value)) {
                   e.focus(); e.value = a.value; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); results.push('Filled '+(label || 'text field'));
                 } else if (a.type === 'select' && e.tagName === 'SELECT' && Array.from(e.options).some(o => !o.disabled && (o.value === a.value || (o.textContent||'').trim() === a.value))) {
