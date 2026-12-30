@@ -88,14 +88,22 @@ class MainActivity : ComponentActivity() {
         }
         val raw = source?.data?.toString()
             ?: source?.getStringExtra(Intent.EXTRA_TEXT)
-                ?.let { Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE).find(it)?.value }
+                ?.let {
+                    Regex(
+                        "(?:https?://|intent://|(?:mailto|tel|sms|smsto|geo|market|whatsapp|tg|instagram|youtube|spotify):)[^\\s]+",
+                        RegexOption.IGNORE_CASE
+                    ).find(it)?.value
+                }
             ?: sharedStream?.toString()
             ?: return
         val candidate = raw.trim().trimEnd('.', ',', ')', ']', '}', '!')
+        if (candidate.length > 4096) return
         val uri = Uri.parse(candidate)
-        if ((uri.scheme.equals("https", true) || uri.scheme.equals("http", true)) &&
+        val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
+        val webLink = scheme in setOf("https", "http") &&
             !uri.host.isNullOrBlank() && uri.encodedAuthority?.contains("@") != true
-        ) incomingLink = candidate
+        val appLink = scheme in setOf("intent", "mailto", "tel", "sms", "smsto", "geo", "market", "whatsapp", "tg", "instagram", "youtube", "spotify")
+        if (webLink || appLink) incomingLink = candidate
     }
 
     override fun onNewIntent(intent: Intent) {
