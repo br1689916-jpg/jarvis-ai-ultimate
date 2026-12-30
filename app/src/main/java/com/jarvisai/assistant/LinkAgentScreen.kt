@@ -302,8 +302,45 @@ fun LinkAgentScreen(
                     settings.safeBrowsingEnabled = true
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
-                            val scheme = request.url.scheme.orEmpty()
-                            return !scheme.equals("https", true)
+                            if (!request.isForMainFrame) return false
+                            val target = request.url
+                            val scheme = target.scheme.orEmpty().lowercase()
+                            if (scheme == "https") return false
+
+                            // Plain HTTP is handed to the system browser instead of being
+                            // loaded inside the privileged AI-assisted WebView.
+                            if (scheme == "http") {
+                                return runCatching {
+                                    val external = android.content.Intent(android.content.Intent.ACTION_VIEW, target)
+                                    if (external.resolveActivity(ctx.packageManager) != null) {
+                                        ctx.startActivity(external)
+                                    }
+                                    true
+                                }.getOrDefault(true)
+                            }
+
+                            // Support Android app links and common communication/navigation
+                            // schemes through the OS resolver. Never execute web/script/file
+                            // schemes inside this WebView.
+                            if (scheme in setOf("javascript", "file", "content", "data", "about", "blob")) return true
+                            return runCatching {
+                                val external = if (scheme == "intent") {
+                                    android.content.Intent.parseUri(target.toString(), android.content.Intent.URI_INTENT_SCHEME)
+                                } else {
+                                    android.content.Intent(android.content.Intent.ACTION_VIEW, target)
+                                }
+                                val resolver = external.resolveActivity(ctx.packageManager)
+                                if (resolver != null) {
+                                    ctx.startActivity(external)
+                                } else {
+                                    val fallback = external.getStringExtra("browser_fallback_url")
+                                    val fallbackUri = fallback?.let { android.net.Uri.parse(it) }
+                                    if (fallbackUri?.scheme.equals("https", true) && !fallbackUri.host.isNullOrBlank()) {
+                                        view.loadUrl(fallbackUri.toString())
+                                    }
+                                }
+                                true
+                            }.getOrDefault(true)
                         }
                         override fun onPageFinished(view: WebView, url: String) {
                             pageTitle = view.title ?: url
@@ -316,6 +353,6 @@ fun LinkAgentScreen(
             },
             update = { webView = it }
         )
-        Text("Safety: JARVIS will not automate passwords, OTPs, payments, purchases, deletion, publishing, or sending messages. Website compatibility varies; some sites block embedded browsers.", style = MaterialTheme.typography.labelSmall)
+        Text("Link handoff: HTTPS websites open here; HTTP and supported app/deep links are handed to Android's app chooser when available. Unsupported schemes are blocked.\nSafety: JARVIS will not automate passwords, OTPs, payments, purchases, deletion, publishing, or sending messages. Website compatibility varies; some sites block embedded browsers.", style = MaterialTheme.typography.labelSmall)
     }
 }
