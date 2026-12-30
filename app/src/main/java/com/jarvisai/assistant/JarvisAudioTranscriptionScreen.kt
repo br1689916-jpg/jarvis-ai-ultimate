@@ -79,7 +79,7 @@ fun JarvisAudioTranscriptionScreen(store: SecureStore) {
         if (transcript.isBlank() || busy) return
         val provider = store.get("provider", "Gemini")
         val key = store.get("apiKey_${provider}", store.get("apiKey", ""))
-        val model = store.get("model_${provider}", defaultModel(provider))
+        val model = store.get("model_${provider}", when (provider) { "Groq" -> "openai/gpt-oss-120b"; "OpenRouter" -> "openai/gpt-4o-mini"; else -> "gemini-3.8-flash" })
         val endpoint = store.get("endpoint_${provider}", "")
         if (key.isBlank()) {
             status = "Set your selected AI provider API key in Settings to summarize the transcript."
