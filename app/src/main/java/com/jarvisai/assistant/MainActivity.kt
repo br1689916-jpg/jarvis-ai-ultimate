@@ -162,7 +162,10 @@ class MainActivity : ComponentActivity() {
 private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var provider by remember { mutableStateOf(store.get("provider", "Gemini")) }
+    var provider by remember {
+        mutableStateOf(store.get("provider", "Gemini").takeIf { it in listOf("Gemini", "Groq", "OpenRouter") } ?: "Gemini")
+    }
+    LaunchedEffect(provider) { store.put("provider", provider) }
     var apiKey by remember { mutableStateOf(store.get("apiKey_${provider}", store.get("apiKey", ""))) }
     var model by remember {
         mutableStateOf(
@@ -1056,7 +1059,7 @@ private fun SettingsPanel(
         Box {
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Provider: $provider") }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                listOf("Gemini", "OpenAI", "Claude", "Groq", "OpenRouter", "DeepSeek", "Custom OpenAI-compatible").forEach { option ->
+                listOf("Gemini", "Groq", "OpenRouter").forEach { option ->
                     DropdownMenuItem(text = { Text(option) }, onClick = { setProvider(option); expanded = false })
                 }
             }
