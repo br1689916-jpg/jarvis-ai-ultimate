@@ -920,6 +920,7 @@ private fun SettingsScreen(
         }
         var showClearHistoryDialog by remember { mutableStateOf(false) }
         var showAccessibilityDisclosure by remember { mutableStateOf(false) }
+        var overlayBeforeWake by remember { mutableStateOf(store.get("overlay_before_wake", "true").toBoolean()) }
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("LOCAL DATA", color = Cyan, fontWeight = FontWeight.Bold)
             Text("Clear the locally saved conversation history. This does not cancel your AI provider account or delete data held by that provider.", color = Muted, fontSize = 11.sp)
@@ -958,6 +959,19 @@ private fun SettingsScreen(
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("HEY JARVIS • HOME SCREEN MODE", color = Cyan, fontWeight = FontWeight.Bold)
             Text("Say Hey Jarvis from your Home Screen. A floating assistant panel will listen and speak the AI reply.", color = WhiteBlue, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Show panel before wake word", color = WhiteBlue, fontSize = 12.sp)
+                    Text("Turn off to show the floating panel only after JARVIS hears Hey Jarvis. Restart listening after changing.", color = Muted, fontSize = 10.sp)
+                }
+                Switch(
+                    checked = overlayBeforeWake,
+                    onCheckedChange = {
+                        overlayBeforeWake = it
+                        store.put("overlay_before_wake", it.toString())
+                    }
+                )
+            }
             Button(onClick = onWakeWordToggle, modifier = Modifier.fillMaxWidth()) {
                 Text(if (wakeWordEnabled) "STOP BACKGROUND LISTENING" else "ENABLE HEY JARVIS")
             }
