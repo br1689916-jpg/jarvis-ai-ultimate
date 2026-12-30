@@ -25,6 +25,8 @@ fun CreatorHubScreen() {
     var description by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var youtubeChannel by remember { mutableStateOf("Checking YouTube connection…") }
+    var youtubeInsights by remember { mutableStateOf("YouTube analytics not loaded.") }
+    var instagramInsights by remember { mutableStateOf("Instagram insights not loaded.") }
     var uploading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val deviceId = remember {
@@ -39,6 +41,22 @@ fun CreatorHubScreen() {
             youtubeChannel = "Checking YouTube connection…"
             try { youtubeChannel = "Connected: " + fetchYoutubeChannelTitle(context, deviceId) }
             catch (_: Exception) { youtubeChannel = "YouTube is not connected. Connect it in Connect Apps first." }
+        }
+    }
+
+    fun refreshYoutubeInsights() {
+        scope.launch {
+            youtubeInsights = "Loading YouTube analytics…"
+            try { youtubeInsights = fetchYoutubeAnalyticsSummary(deviceId) }
+            catch (error: Exception) { youtubeInsights = error.message ?: "YouTube analytics unavailable." }
+        }
+    }
+
+    fun refreshInstagramInsights() {
+        scope.launch {
+            instagramInsights = "Loading Instagram insights…"
+            try { instagramInsights = fetchInstagramInsightsSummary(deviceId) }
+            catch (error: Exception) { instagramInsights = error.message ?: "Instagram insights unavailable." }
         }
     }
 
@@ -162,6 +180,10 @@ fun CreatorHubScreen() {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("CREATOR & MONETIZATION", style = MaterialTheme.typography.titleMedium)
                 Text("These official dashboards show channel insights, eligibility and earnings when your account has access.")
+                OutlinedButton(onClick = { refreshYoutubeInsights() }, modifier = Modifier.fillMaxWidth()) { Text("LOAD YOUTUBE ANALYTICS (28 DAYS)") }
+                Text(youtubeInsights, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { refreshInstagramInsights() }, modifier = Modifier.fillMaxWidth()) { Text("LOAD INSTAGRAM INSIGHTS") }
+                Text(instagramInsights, style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { openPlatform("com.google.android.youtube", "https://studio.youtube.com") }) { Text("YouTube Studio / Monetization") }
 TextButton(onClick = { openPlatform("com.instagram.android", "https://www.instagram.com") }) { Text("Instagram Professional Dashboard") }
             }
