@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.media.AudioManager
+import android.hardware.camera2.CameraManager
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import java.net.URLEncoder
@@ -37,6 +38,21 @@ object VoiceFeatureActions {
         return null
     }
 
+    /** Explicit flashlight commands; null means this is not a flashlight request. */
+    fun parseFlashlightCommand(raw: String): Boolean? {
+        val command = raw.trim().lowercase(Locale.ROOT)
+            .replace(Regex("[.!?,।]+$"), "").trim()
+        return when (command) {
+            "flashlight on", "turn flashlight on", "torch on", "turn torch on",
+            "flash on", "टॉर्च चालू", "टॉर्च चालू करो", "फ्लैशलाइट चालू करो",
+            "टॉर्च ऑन करो", "लाइट चालू करो" -> true
+            "flashlight off", "turn flashlight off", "torch off", "turn torch off",
+            "flash off", "टॉर्च बंद", "टॉर्च बंद करो", "फ्लैशलाइट बंद करो",
+            "टॉर्च ऑफ करो", "लाइट बंद करो" -> false
+            else -> null
+        }
+    }
+
     fun handle(context: Context, store: SecureStore, raw: String): String? {
         val q = raw.trim()
         val lower = q.lowercase(Locale.ROOT)
@@ -46,6 +62,24 @@ object VoiceFeatureActions {
                 "मुझे तुमसे प्यार है", "तुमसे प्यार है")) {
             return "I love you too! ❤️ Main hamesha tumhara supportive JARVIS dost hoon."
         }
+        // Use Android's CameraManager torch API; no camera image is captured.
+        val flashlightAction = parseFlashlightCommand(q)
+        if (flashlightAction != null) {
+            return try {
+                val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+                val torchCameraId = cameraManager.cameraIdList.firstOrNull { id ->
+                    cameraManager.getCameraCharacteristics(id)
+                        .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                } ?: return "This phone does not expose a controllable camera flashlight."
+                cameraManager.setTorchMode(torchCameraId, flashlightAction)
+                if (flashlightAction) "Flashlight turned on." else "Flashlight turned off."
+            } catch (_: SecurityException) {
+                "Please allow JARVIS camera permission to control the flashlight."
+            } catch (_: Exception) {
+                "Android could not change the flashlight state."
+            }
+        }
+
         // Stark-inspired media volume control through Android's supported AudioManager API.
         val volumeAction = when {
             listOf("volume up", "increase volume", "turn volume up", "louder", "आवाज बढ़ाओ", "वॉल्यूम बढ़ाओ", "आवाज तेज करो").any { lower == it } -> AudioManager.ADJUST_RAISE
