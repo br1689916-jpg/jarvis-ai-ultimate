@@ -80,3 +80,14 @@ Device: Redmi 14C 5G, Android 16 / HyperOS 3 (reported target).
 - [ ] Image generation/edit and attachment limits.\n- [ ] Video Editor: trim, effects, captions, MP4 export on short and long clips.\n- [ ] Audio file transcription and summary with Groq key; verify consent and size rejection.\n- [ ] Matter commissioning with a real Matter QR/pairing code and supported Google Play services.\n- [ ] Proactive daily briefing notification, opt-out and local-only privacy behavior.
 - [ ] YouTube and Instagram connection status/revoke.
 - [ ] Battery/network dashboard and privacy permissions.
+
+
+## Any Link Connect
+
+- Added a persistent Any Link Connect screen in Services.
+- Save up to 30 website/app links with a user-defined label and optional task; saved records are stored in the encrypted SecureStore.
+- Supports HTTPS websites (pasted HTTP is upgraded to HTTPS) and supported Android app/deep-link schemes. Script, file, content and other unsafe schemes are rejected.
+- Connect opens the existing JARVIS Link Agent. Page text is shared with the selected AI provider only after the user's explicit opt-in; each proposed low-risk action requires approval.
+- Existing Android SEND/VIEW incoming-link handoff and the original Link Agent remain available; this addition does not replace either.
+- Account-level integrations still require each provider's official OAuth/API; saving a URL does not silently grant account access.
+- Physical device verification remains pending.
