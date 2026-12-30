@@ -312,7 +312,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
         val rawRequestedLink = linkMatch?.value?.trim()?.trimEnd('.', ',', ')', ']', '}', '!')
         val requestedTask = if (linkMatch != null && linkCommandBody != null) {
             linkCommandBody.substring(linkMatch.range.last + 1).trim()
-                .removePrefix("and ").removePrefix("then ").removePrefix("और ").trim()
+                .replace(Regex("(?i)^(?:and|then|aur|और)\\s+"), "").trim()
         } else ""
         val requestedUrl = rawRequestedLink?.let { raw ->
             normalizeAgentUrl(raw) ?: runCatching {
