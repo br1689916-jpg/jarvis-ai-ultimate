@@ -113,7 +113,7 @@ fun LinkAgentScreen(
                 address = safeUrl
                 webView?.loadUrl(safeUrl)
                 status = "Opening shared link…"
-            } else status = "Shared link is not a valid HTTP(S) website."
+            } else status = "This looks like an app/deep link. Tap OPEN APP LINK to hand it to Android."
         }
     }
     var approvedRounds by remember { mutableIntStateOf(0) }
