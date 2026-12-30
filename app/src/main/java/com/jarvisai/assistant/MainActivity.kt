@@ -81,6 +81,7 @@ private val Line = Color(0xFF12364B)
 class MainActivity : ComponentActivity() {
     private lateinit var tts: TextToSpeech
     var incomingLink by mutableStateOf("")
+    var incomingLinkTask by mutableStateOf("")
 
     private fun captureIncomingLink(source: Intent?) {
         val sharedStream = source?.let {
@@ -303,8 +304,16 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
         if (prompt.isBlank() || busy) return
         message = ""
         val normalizedPrompt = prompt.lowercase(Locale.ROOT)
-        val openLinkMatch = Regex("(?i)^(?:open|connect|visit|browse)(?:\\s+link)?\\s+(.+)$").matchEntire(prompt)
-        val rawRequestedLink = openLinkMatch?.groupValues?.getOrNull(1)?.trim()
+        val openLinkPrefix = Regex("(?i)^(?:open|connect|visit|browse)(?:\\s+link)?\\s+").find(prompt)
+        val linkCommandBody = openLinkPrefix?.let { prompt.substring(it.range.last + 1).trim() }
+        val linkMatch = linkCommandBody?.let {
+            Regex("(?i)(?:https?://|www\\.)[^\\s]+|[a-z0-9.-]+\\.[a-z]{2,}(?:/[^\\s]*)?|(?:intent|mailto|tel|sms|smsto|geo|market|whatsapp|tg|instagram|youtube|spotify):[^\\s]+").find(it)
+        }
+        val rawRequestedLink = linkMatch?.value?.trim()?.trimEnd('.', ',', ')', ']', '}', '!')
+        val requestedTask = if (linkMatch != null && linkCommandBody != null) {
+            linkCommandBody.substring(linkMatch.range.last + 1).trim()
+                .removePrefix("and ").removePrefix("then ").removePrefix("और ").trim()
+        } else ""
         val requestedUrl = rawRequestedLink?.let { raw ->
             normalizeAgentUrl(raw) ?: runCatching {
                 val uri = Uri.parse(raw)
@@ -314,8 +323,13 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
         }
         if (requestedUrl != null) {
             (context as? MainActivity)?.incomingLink = requestedUrl
+            (context as? MainActivity)?.incomingLinkTask = requestedTask
             activeTab = "Link Agent"
-            val reply = "Opening $requestedUrl in JARVIS Link Agent. Review the website or use Android app handoff for app links before approving actions."
+            val reply = if (requestedTask.isBlank()) {
+                "Opening $requestedUrl in JARVIS Link Agent. Review the website or use Android app handoff for app links before approving actions."
+            } else {
+                "Opening $requestedUrl. I prepared your task in Link Agent: $requestedTask. Approve each suggested action before it runs."
+            }
             messages.add(ChatLine("YOU", prompt))
             messages.add(ChatLine("JARVIS", reply))
             ChatHistory.save(store, messages)
@@ -553,7 +567,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
                         )
                         "Search" -> SearchHubScreen()
                         "Web Browser" -> WebsiteBrowserScreen(onAskPage = { page -> activeTab = "Home"; submitPrompt("Analyze this website page and help me with it:\n\n$page") })
-                        "Link Agent" -> LinkAgentScreen(provider, apiKey, model, endpoint, incomingLink)
+                        "Link Agent" -> LinkAgentScreen(provider, apiKey, model, endpoint, incomingLink, incomingLinkTask)
                         "Connect Apps" -> ConnectAppsScreen(
                             onOpenApp = { packageName ->
                                 val launch = context.packageManager.getLaunchIntentForPackage(packageName)
