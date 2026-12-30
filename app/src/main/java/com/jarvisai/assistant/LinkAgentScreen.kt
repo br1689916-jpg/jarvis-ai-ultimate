@@ -119,6 +119,38 @@ fun LinkAgentScreen(
     var approvedRounds by remember { mutableIntStateOf(0) }
     var continueTask by remember { mutableStateOf(false) }
 
+    fun openAppLink(raw: String) {
+        val value = raw.trim()
+        if (value.isBlank()) { status = "Paste an app/deep link first."; return }
+        runCatching {
+            val parsed = android.net.Uri.parse(value)
+            val scheme = parsed.scheme.orEmpty().lowercase()
+            if (scheme in setOf("javascript", "file", "content", "data", "about", "blob")) {
+                status = "This link type is blocked for safety."
+                return
+            }
+            val intent = if (scheme == "intent") {
+                android.content.Intent.parseUri(value, android.content.Intent.URI_INTENT_SCHEME)
+            } else {
+                android.content.Intent(android.content.Intent.ACTION_VIEW, parsed)
+            }
+            if (intent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(intent)
+                status = "Opened link with the Android app handler."
+            } else {
+                val fallback = intent.getStringExtra("browser_fallback_url")
+                val fallbackUri = fallback?.let { android.net.Uri.parse(it) }
+                if (fallbackUri?.scheme.equals("https", true) && !fallbackUri.host.isNullOrBlank()) {
+                    address = fallbackUri.toString()
+                    webView?.loadUrl(address)
+                    status = "No app handler found. Opened the secure web fallback."
+                } else {
+                    status = "No installed app can handle this link. Install the required app or use its website URL."
+                }
+            }
+        }.onFailure { status = "Could not open this app link: ${it.message ?: "unsupported link"}" }
+    }
+
     fun inspectPage() {
         val view = webView ?: return
         if (task.isBlank()) { status = "First describe what you want JARVIS to do."; return }
@@ -255,13 +287,16 @@ fun LinkAgentScreen(
     Column(Modifier.fillMaxSize().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("JARVIS LINK AGENT", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
         Text("Connect a website link, describe a task, and let JARVIS inspect the page and prepare safe actions. HTTPS links, deep paths, query strings and page anchors are supported.", style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(address, { address = it }, Modifier.weight(1f), singleLine = true, label = { Text("Website link") })
-            Button(onClick = {
-                val url = normalizeAgentUrl(address)
-                if (url == null) status = "Enter a valid website URL."
-                else { address = url; actions = emptyList(); approvedRounds = 0; continueTask = false; webView?.loadUrl(url); status = "Opening website…" }
-            }) { Text("CONNECT") }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            OutlinedTextField(address, { address = it }, Modifier.weight(1f), singleLine = true, label = { Text("Website or app deep link") })
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Button(onClick = {
+                    val url = normalizeAgentUrl(address)
+                    if (url == null) status = "For website access, enter a valid HTTPS URL."
+                    else { address = url; actions = emptyList(); approvedRounds = 0; continueTask = false; webView?.loadUrl(url); status = "Opening website…" }
+                }) { Text("CONNECT") }
+                OutlinedButton(onClick = { openAppLink(address) }) { Text("OPEN APP LINK") }
+            }
         }
         OutlinedTextField(task, { task = it }, Modifier.fillMaxWidth(), label = { Text("What should JARVIS do on this site?") }, minLines = 2)
         Row(Modifier.fillMaxWidth()) {
