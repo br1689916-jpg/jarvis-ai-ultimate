@@ -139,6 +139,9 @@ fun WebsiteBrowserScreen(onAskPage: (String) -> Unit) {
                                 } else {
                                     android.content.Intent(android.content.Intent.ACTION_VIEW, target)
                                 }
+                                external.component = null
+                                external.selector = null
+                                external.addCategory(android.content.Intent.CATEGORY_BROWSABLE)
                                 if (external.resolveActivity(ctx.packageManager) != null) {
                                     ctx.startActivity(external)
                                 } else {
