@@ -56,6 +56,11 @@ object VoiceFeatureActions {
     fun handle(context: Context, store: SecureStore, raw: String): String? {
         val q = raw.trim()
         val lower = q.lowercase(Locale.ROOT)
+        if (lower in setOf("read notifications", "read my notifications", "notification summary",
+                "notifications read karo", "notification padho", "मेरे नोटिफिकेशन पढ़ो", "नोटिफिकेशन पढ़ो")) {
+            return if (NotificationDigestService.isEnabled(context)) NotificationDigestService.digest(context)
+            else NotificationDigestService.openSettings(context)
+        }
         CalendarAgendaReader.parseRange(q)?.let { range -> return CalendarAgendaReader.read(context, range) }
         StarkRoutineEngine.handle(context, store, q)?.let { return it }
         val affection = lower.replace(Regex("[.!?,।❤️💕]+"), "").trim()
