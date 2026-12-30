@@ -41,6 +41,7 @@ fun JarvisAudioTranscriptionScreen(store: SecureStore) {
         val uri = audioUri ?: return
         if (busy) return
         val key = store.get("apiKey_Groq", "")
+        val selectedFilename = filename.ifBlank { "audio" }
         if (key.isBlank()) {
             status = "Groq API key required. Save it in Settings → AI Provider. Audio upload is not started."
             return
@@ -64,7 +65,7 @@ fun JarvisAudioTranscriptionScreen(store: SecureStore) {
                         }
                         output.toByteArray()
                     } ?: throw IllegalStateException("Could not open audio file.")
-                    AudioTranscriptionEngine.transcribe(key, filename.ifBlank { "audio" }, mime, bytes)
+                    AudioTranscriptionEngine.transcribe(key, selectedFilename, mime, bytes)
                 }
                 transcript = result
                 status = "Transcription complete. You can now summarize it."
