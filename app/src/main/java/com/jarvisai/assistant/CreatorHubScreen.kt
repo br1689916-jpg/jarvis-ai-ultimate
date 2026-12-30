@@ -61,7 +61,7 @@ fun CreatorHubScreen() {
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             videoName = uri.lastPathSegment?.substringAfterLast('/')?.take(70) ?: "Video selected"
-            status = "Video selected. Choose Share to App to continue."
+            status = "Video selected. Upload directly to YouTube or share it to an app."
         }
     }
 
@@ -83,7 +83,7 @@ fun CreatorHubScreen() {
     ) {
         Text("JARVIS CREATOR HUB", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
         Text(
-            "YouTube aur Instagram ke liye video workflow ek jagah. Platform par final upload aapke apne account se hoga.",
+            "YouTube direct private upload aur analytics; Instagram ke liye official app share handoff aur insights. Instagram API publishing abhi media-hosting setup par dependent hai.",
             style = MaterialTheme.typography.bodyMedium
         )
 
