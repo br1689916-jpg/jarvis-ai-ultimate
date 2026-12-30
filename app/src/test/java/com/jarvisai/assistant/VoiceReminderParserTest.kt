@@ -6,7 +6,7 @@ import org.junit.Test
 
 class VoiceReminderParserTest {
     @Test fun parsesEnglishMinuteAndHourReminders() {
-        assertEquals("call mom" to 2L, VoiceFeatureActions.parseReminder("remind me to call mom in 2 hours"))
+        assertEquals("call mom" to 120L, VoiceFeatureActions.parseReminder("remind me to call mom in 2 hours"))
         assertEquals("drink water" to 15L, VoiceFeatureActions.parseReminder("remind me drink water after 15 minutes"))
     }
 
