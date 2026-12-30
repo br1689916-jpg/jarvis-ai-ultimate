@@ -46,6 +46,9 @@ test("social OAuth state binding, YouTube upload session and analytics", async (
     if (url.startsWith("https://youtubeanalytics.googleapis.com/v2/reports")) {
       return new Response(JSON.stringify({ columnHeaders: [{ name: "views" }], rows: [[42]] }), { status: 200, headers: { "content-type": "application/json" } });
     }
+    if (url.startsWith("https://graph.instagram.com/v27.0/ig-user-123/insights")) {
+      return new Response(JSON.stringify({ data: [{ name: "reach", values: [{ value: 9 }] }] }), { status: 200, headers: { "content-type": "application/json" } });
+    }
     throw new Error("Unexpected network request: " + url);
   };
   try {
@@ -64,6 +67,12 @@ test("social OAuth state binding, YouTube upload session and analytics", async (
     assert.equal(analytics.status, 200);
     assert.deepEqual((await analytics.json()).rows, [[42]]);
     assert.ok(calls.some(call => call.url.startsWith("https://www.googleapis.com/upload/youtube/v3/videos")));
+    await kv.put("token:instagram:" + device, JSON.stringify({
+      access_token: "instagram-token", user_id: "ig-user-123", expiry_date: Date.now() + 30 * 86400000
+    }));
+    const instagramInsights = await worker.fetch(new Request("https://worker.test/api/instagram/insights?device_id=" + device), env);
+    assert.equal(instagramInsights.status, 200);
+    assert.equal((await instagramInsights.json()).data[0].name, "reach");
   } finally {
     globalThis.fetch = originalFetch;
   }
