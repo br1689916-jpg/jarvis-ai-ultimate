@@ -26,7 +26,12 @@ class JarvisAccessibilityService : AccessibilityService() {
             "swipe down", "नीचे स्वाइप" -> swipe(0.5f, 0.2f, 0.5f, 0.8f, "Swiping down")
             "scroll down", "नीचे स्क्रॉल" -> scroll(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, "Scrolling down")
             "scroll up", "ऊपर स्क्रॉल" -> scroll(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, "Scrolling up")
-            else -> if (AccessibilityCommandPolicy.extractTapTarget(normalized) != null) tapTarget(normalized) else null
+            else -> {
+                val textToType = AccessibilityCommandPolicy.extractTypeText(raw)
+                if (textToType != null) typeText(textToType)
+                else if (AccessibilityCommandPolicy.extractTapTarget(normalized) != null) tapTarget(normalized)
+                else null
+            }
         }
     }
 
@@ -77,6 +82,33 @@ class JarvisAccessibilityService : AccessibilityService() {
                 else "Android rejected the tap on $target"
         } finally {
             matches.forEach { it.recycle() }
+            root.recycle()
+        }
+    }
+
+    private fun typeText(text: String): String {
+        if (AccessibilityCommandPolicy.containsSensitiveTextCue(text)) {
+            return "For safety, JARVIS will not type passwords, OTPs, PINs or payment details."
+        }
+        val root = rootInActiveWindow ?: return "Screen is not available for text entry"
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        try {
+            if (focused == null || !focused.isEditable || !focused.isEnabled) {
+                return "Tap a normal text field first, then say: type followed by your text."
+            }
+            if (focused.isPassword) {
+                return "For safety, JARVIS will not type into password fields."
+            }
+            val args = android.os.Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+            }
+            return if (focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                "Text entered. Please review it; JARVIS will not press Send or Submit."
+            } else {
+                "Android could not enter text in this field."
+            }
+        } finally {
+            focused?.recycle()
             root.recycle()
         }
     }
