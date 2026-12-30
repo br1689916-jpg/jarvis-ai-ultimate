@@ -55,7 +55,6 @@ async function handleCallback(request, env, provider) {
   if (!code || !state) return page("Connection failed", "The provider callback was missing required authorization details.", false);
   const saved = await env.SOCIAL_TOKENS.get(`state:${state}`);
   if (!saved) return page("Connection expired", "Please return to JARVIS and start the connection again.", false);
-  await env.SOCIAL_TOKENS.delete(`state:${state}`);
   let savedState;
   try { savedState = JSON.parse(saved); } catch {
     await env.SOCIAL_TOKENS.delete(`state:${state}`);
