@@ -134,6 +134,9 @@ fun LinkAgentScreen(
             } else {
                 android.content.Intent(android.content.Intent.ACTION_VIEW, parsed)
             }
+            intent.component = null
+            intent.selector = null
+            intent.addCategory(android.content.Intent.CATEGORY_BROWSABLE)
             if (intent.resolveActivity(context.packageManager) != null) {
                 context.startActivity(intent)
                 status = "Opened link with the Android app handler."
@@ -364,6 +367,9 @@ fun LinkAgentScreen(
                                 } else {
                                     android.content.Intent(android.content.Intent.ACTION_VIEW, target)
                                 }
+                                external.component = null
+                                external.selector = null
+                                external.addCategory(android.content.Intent.CATEGORY_BROWSABLE)
                                 val resolver = external.resolveActivity(ctx.packageManager)
                                 if (resolver != null) {
                                     ctx.startActivity(external)
