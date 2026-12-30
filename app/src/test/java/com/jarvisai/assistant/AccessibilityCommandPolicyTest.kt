@@ -18,6 +18,20 @@ class AccessibilityCommandPolicyTest {
         assertNull(AccessibilityCommandPolicy.extractTapTarget("open settings"))
     }
 
+    @Test fun extractsEnglishAndHindiTextEntryWithoutChangingText() {
+        assertEquals("Hello, JARVIS!", AccessibilityCommandPolicy.extractTypeText("type Hello, JARVIS!"))
+        assertEquals("नमस्ते दुनिया", AccessibilityCommandPolicy.extractTypeText("लिखो नमस्ते दुनिया"))
+        assertNull(AccessibilityCommandPolicy.extractTypeText("open settings"))
+        assertNull(AccessibilityCommandPolicy.extractTypeText("type "))
+    }
+
+    @Test fun limitsAndProtectsSensitiveTextEntry() {
+        assertNull(AccessibilityCommandPolicy.extractTypeText("type " + "a".repeat(501)))
+        assertTrue(AccessibilityCommandPolicy.containsSensitiveTextCue("type my password is secret"))
+        assertTrue(AccessibilityCommandPolicy.containsSensitiveTextCue("OTP 123456"))
+        assertFalse(AccessibilityCommandPolicy.containsSensitiveTextCue("Hello JARVIS"))
+    }
+
     @Test fun blocksHighImpactEnglishActions() {
         listOf("send", "pay now", "allow", "continue", "delete account", "sign in", "save").forEach {
             assertTrue("Expected '$it' to be blocked", AccessibilityCommandPolicy.isSensitiveTapTarget(it))
