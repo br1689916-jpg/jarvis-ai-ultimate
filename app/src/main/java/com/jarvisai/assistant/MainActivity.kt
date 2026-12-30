@@ -408,6 +408,14 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
             speak(accessibilityAction)
             return
         }
+        val requestedImage = extractImageQuery(prompt) ?: autoImageQuery(prompt)
+        val shouldRunWebSearch = shouldSearchWeb(prompt) || webSearchEnabled || deepResearchEnabled
+        imageResults = emptyList()
+        imageSearchLabel = requestedImage.orEmpty()
+        imageFeedback = if (requestedImage != null) "SEARCHING FOR PICTURES..." else ""
+        webResults = emptyList()
+        webSearchFeedback = if (shouldRunWebSearch) "SEARCHING THE WEB FOR CURRENT SOURCES..." else ""
+
         messages.add(ChatLine("YOU", prompt))
         ChatHistory.save(store, messages)
         val requestProvider = provider
@@ -492,14 +500,6 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
         val prompt = promptText.trim()
         if (prompt.isBlank() || imageBase64.isBlank() || busy) return
         message = ""
-        val requestedImage = extractImageQuery(prompt) ?: autoImageQuery(prompt)
-        val shouldRunWebSearch = shouldSearchWeb(prompt) || webSearchEnabled || deepResearchEnabled
-        imageResults = emptyList()
-        imageSearchLabel = requestedImage.orEmpty()
-        imageFeedback = if (requestedImage != null) "SEARCHING FOR PICTURES..." else ""
-        webResults = emptyList()
-        webSearchFeedback = if (shouldRunWebSearch) "SEARCHING THE WEB FOR CURRENT SOURCES..." else ""
-
         messages.add(ChatLine("YOU", prompt))
         ChatHistory.save(store, messages)
         val requestProvider = provider
