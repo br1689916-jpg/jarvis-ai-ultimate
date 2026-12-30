@@ -51,3 +51,41 @@ The 24 non-target branches were compared against the target branch. Core Android
 - The current social backend supports Google/YouTube OAuth and Instagram OAuth status. YouTube channel access is read-only; a connected status is not proof that uploads, insights, monetization, or every Instagram operation is available. Firebase Functions/Firestore/Storage scaffolding from the social branch is also retained, but its OAuth callbacks, publishing, analytics, scheduling, and token lifecycle are not implemented until Firebase/provider setup and end-to-end tests are completed.
 - Website automation remains user-approved and blocks passwords, OTPs, payments, publishing, sending and deletion actions.
 - Android system restrictions and each installed app's policies remain in force; no feature bypasses them.
+
+
+## GitHub compare metadata — 24 historical branches
+
+Compared each historical branch head against `ultimate/all-mobile-features` using GitHub's commit-compare endpoint on 2026-12-30. "Ahead" means commits unique to that historical branch; "behind" means commits present in the target branch but not in that branch. These are graph/diff statistics, not proof that every changed line was semantically equivalent.
+
+| Historical branch | Ahead | Behind | Changed files | Additions | Deletions | Result |
+|---|---:|---:|---:|---:|---:|---|
+| ads/build312-artifact1-banner | 10 | 157 | 7 | 78 | 3 | Diverged; banner/workflow reviewed |
+| ads/build312-free-banner | 13 | 157 | 6 | 46 | 6 | Diverged; banner/workflow reviewed |
+| feature/build313-chat-copy-tts-attachments | 30 | 157 | 9 | 543 | 21 | Diverged; chat/attachment/browser behavior retained |
+| feature/build314-attachment-expansion | 33 | 157 | 9 | 579 | 21 | Diverged; richer attachment extraction retained |
+| feature/build342-wake-popup-voice-control | 41 | 157 | 12 | 662 | 24 | Diverged; wake/accessibility behavior retained |
+| feature/instagram-youtube-integration | 79 | 293 | 28 | 2728 | 171 | Diverged; OAuth/creator/social code reviewed; API limits documented |
+| feature/jarvis-complete-dashboard-login | 10 | 293 | 15 | 887 | 137 | Diverged; dashboard/login behavior retained |
+| feature/jarvis-creator-hub | 5 | 293 | 16 | 1015 | 138 | Diverged; creator hub retained; Facebook intentionally excluded |
+| feature/jarvis-lens-and-core-fixes | 0 | 211 | 0 | 0 | 0 | Behind; no unique commits |
+| feature/jarvis-lens-translate-search-talk | 4 | 293 | 16 | 1084 | 139 | Diverged; Lens translate/search/talk retained |
+| feature/jarvis-voice-tools-ocr-reminders | 20 | 293 | 11 | 445 | 98 | Diverged; voice/OCR/reminders reviewed |
+| feature/mobile-jarvis-expansion-audit | 0 | 118 | 0 | 0 | 0 | Behind; no unique commits |
+| feature/voice-ocr-reminders | 14 | 293 | 7 | 256 | 95 | Diverged; equivalent voice/OCR/reminder behavior retained |
+| fix/all-old-features-plus-lens-tools | 40 | 293 | 17 | 1796 | 150 | Diverged; older core snapshots not overlaid |
+| fix/build322-admob-banner | 14 | 157 | 7 | 97 | 3 | Diverged; current banner retained |
+| fix/hey-jarvis-popup-only-after-wake | 3 | 293 | 15 | 889 | 140 | Diverged; wake-only overlay behavior retained |
+| fix/jarvis-audit-hardening | 2 | 270 | 2 | 28 | 8 | Diverged; security/accessibility changes reviewed |
+| fix/jarvis-audit-hardening-20261204 | 32 | 293 | 12 | 699 | 128 | Diverged; newer hardening supersedes branch snapshots |
+| fix/lens-answers-bike-image-search | 38 | 293 | 16 | 1601 | 148 | Diverged; Lens/image search behavior retained |
+| fix/real-bike-image-search | 35 | 293 | 16 | 1586 | 147 | Diverged; image search behavior retained |
+| fix/security-reliability-92 | 14 | 293 | 7 | 256 | 95 | Diverged; security/reliability behavior reviewed |
+| integration/all-branches-feature-audit | 0 | 117 | 0 | 0 | 0 | Behind; no unique commits |
+| integration/build306-all14-preserve | 2 | 157 | 2 | 3 | 3 | Diverged; older wake/workflow snapshot superseded |
+| main | 2 | 293 | 15 | 887 | 137 | Diverged; target contains later feature set |
+
+### Preservation decision
+
+- No historical branch was force-merged or copied wholesale. The compare results show substantial divergence and overlapping edits to `MainActivity.kt`, `AiEngine.kt`, `SecureStore.kt`, `AndroidManifest.xml`, and build/workflow files; blindly overlaying these would risk deleting later behavior.
+- Branch-specific feature areas were checked against the current feature inventory and retained by equivalent or newer implementation where identified above.
+- This audit still does not substitute for executing every historical branch's tests or a physical-device regression pass. The target branch is the release candidate; remaining device checks are listed in the capability matrix.
