@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
+import java.util.Locale
 
 internal fun extractAgentJson(response: String): JSONObject? {
     val text = response.trim()
