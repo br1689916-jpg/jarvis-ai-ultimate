@@ -140,7 +140,7 @@ fun LinkAgentScreen(
             } else {
                 val fallback = intent.getStringExtra("browser_fallback_url")
                 val fallbackUri = fallback?.let { android.net.Uri.parse(it) }
-                if (fallbackUri?.scheme.equals("https", true) && !fallbackUri.host.isNullOrBlank()) {
+                if (fallbackUri != null && fallbackUri.scheme.equals("https", true) && !fallbackUri.host.isNullOrBlank()) {
                     address = fallbackUri.toString()
                     webView?.loadUrl(address)
                     status = "No app handler found. Opened the secure web fallback."
