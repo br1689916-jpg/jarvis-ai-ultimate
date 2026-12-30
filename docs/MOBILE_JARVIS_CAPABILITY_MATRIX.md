@@ -17,14 +17,14 @@ This checklist defines mobile-compatible capabilities inspired by the fictional 
 | Android actions | Accessibility service supports selected navigation, quick settings, scroll/swipe and visible UI taps | Expand only safe allow-listed actions; test OEM differences |
 | Lens/OCR | Camera/gallery OCR, Latin + Devanagari, translate/search/talk, bounded history | Test blur, low light, mixed-language text, lifecycle recovery |
 | Link Connect | HTTP(S) browser flow and user-approved safe Link Agent fill/click batches | Browser compatibility tests; keep sensitive actions blocked |
-| Attachments | Image/video-frame contact sheets, PDF preview, text and Office extraction | Large/malformed file tests, pagination, audio transcription, memory pressure |
+| Attachments | Image/video-frame contact sheets, PDF preview, text and Office extraction; new Groq Whisper audio-file transcription and optional AI summarization screen | Large/malformed file tests, pagination, provider quota and memory pressure |
 | Reminders | WorkManager-backed reminders | Reboot, force-stop, timezone/DST and Android 16 restrictions |
 | Device dashboard | Battery/network, Android version, memory, permissions, voice controls, diagnostics | Refresh live values; service health and permission recovery |
 | Privacy/login | Encrypted local preferences/history and login gate | Audit export/delete coverage and migration compatibility |
 | Image studio | Gemini image generation/edit path | Verify current model/API behavior and failure recovery |
 | Creator/social | YouTube/Instagram OAuth flow, direct private YouTube upload, YouTube Analytics, Instagram professional-account insights, app launch and share-sheet handoff | Cloudflare Worker deployment and provider approval still required; Instagram direct media publishing needs public media hosting and a publish workflow; revenue metrics are not payout guarantees |
-| Video editing | No complete in-app timeline/edit/export workflow verified | Trim, crop, captions, audio, effects, render/export remain to be implemented |
-| Smart home/IoT | Optional Home Assistant HTTPS REST bridge; allow-listed light/switch/fan/cover/scene/script actions with preview + explicit confirmation | Requires user-configured server/token; live server test pending; Matter commissioning not implemented |
+| Video editing | Media3 on-device editor added: timestamp trim, grayscale/inverted/contrast filters, rotation, burned-in caption and MP4 export to Movies | Multi-clip timeline, crop/keyframes, audio-track mixing and device-specific render validation remain pending |
+| Smart home/IoT | Home Assistant HTTPS REST bridge plus Google Play services Matter commissioning flow to Android local fabric | In-app Matter device discovery/control needs Google Home developer project, supported hub and Home APIs authorization; physical device test pending |
 | Calendar/comms | App/service shortcuts and Android handoffs | Full workflows require scoped Android APIs or official OAuth integrations |
 
 ## Mobile-compatible feature backlog
@@ -40,7 +40,7 @@ This checklist defines mobile-compatible capabilities inspired by the fictional 
 ### P1 — Stark-inspired phone control
 - [x] User-approved routines/macros using safe allow-listed Android intents and accessibility actions (device validation pending).
 - [ ] Refreshable battery, charging, network, storage and supported thermal status.
-- [ ] Contextual assistant overlay with visible mic state and stop/pause controls.
+- [x] Opt-in daily proactive briefing notification with on-device calendar/reminder/battery context and user-triggered AI analysis (CI/device validation pending).\n- [ ] Contextual assistant overlay with visible mic state and stop/pause controls.
 - [x] Optional notification summaries after explicit notification-listener opt-in (device validation pending).
 - [x] Calendar read through Android Calendar Provider; existing calendar-create handoff remains (permission/device validation pending).
 - [ ] Maps/navigation, timer/alarm, app launch and share-sheet actions.
@@ -50,12 +50,12 @@ This checklist defines mobile-compatible capabilities inspired by the fictional 
 - [ ] Multi-page PDF/Office extraction with limits, progress and cancellation.
 - [ ] Non-destructive image edit history and export.
 - [ ] Video editor: trim, crop, rotate, speed, captions, audio, simple effects and export with device-capability checks.
-- [ ] Audio transcription/summarization through an explicitly selected provider.
+- [x] Audio-file transcription via explicit Groq Whisper upload and optional AI summarization (CI/device validation pending).
 - [ ] Official YouTube/Instagram API workflows only where permissions and provider policies allow.
 
 ### P3 — Connected environment
 - [x] Optional Home Assistant HTTPS integration using a user-configured token and confirmation-gated allow-listed actions (live server validation pending).
-- [ ] Matter-compatible control only through supported Android commissioning/API flows.
+- [x] Matter device commissioning through official Google Play services flow to Android local fabric; in-app device control still requires Home APIs project/hub integration.
 - [ ] Per-integration status, revoke/disconnect and data-deletion controls.
 - [ ] Do not claim universal account linking; each third-party service needs a supported API/OAuth flow.
 
@@ -77,6 +77,6 @@ Device: Redmi 14C 5G, Android 16 / HyperOS 3 (reported target).
 - [ ] Link Connect with safe user-confirmed actions.
 - [ ] Reminders across reboot and timezone changes.
 - [ ] Accessibility commands and protected-setting handoff.
-- [ ] Image generation/edit and attachment limits.
+- [ ] Image generation/edit and attachment limits.\n- [ ] Video Editor: trim, effects, captions, MP4 export on short and long clips.\n- [ ] Audio file transcription and summary with Groq key; verify consent and size rejection.\n- [ ] Matter commissioning with a real Matter QR/pairing code and supported Google Play services.\n- [ ] Proactive daily briefing notification, opt-out and local-only privacy behavior.
 - [ ] YouTube and Instagram connection status/revoke.
 - [ ] Battery/network dashboard and privacy permissions.
