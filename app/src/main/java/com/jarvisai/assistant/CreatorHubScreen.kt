@@ -3,6 +3,8 @@ package com.jarvisai.assistant
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
+import kotlinx.coroutines.launch
+import java.util.UUID
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -22,6 +24,23 @@ fun CreatorHubScreen() {
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
+    var youtubeChannel by remember { mutableStateOf("Checking YouTube connection…") }
+    var uploading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val deviceId = remember {
+        val prefs = context.getSharedPreferences("jarvis_social", android.content.Context.MODE_PRIVATE)
+        prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
+            prefs.edit().putString("device_id", it).apply()
+        }
+    }
+
+    fun refreshYoutube() {
+        scope.launch {
+            youtubeChannel = "Checking YouTube connection…"
+            try { youtubeChannel = "Connected: " + fetchYoutubeChannelTitle(context, deviceId) }
+            catch (_: Exception) { youtubeChannel = "YouTube is not connected. Connect it in Connect Apps first." }
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -44,6 +63,8 @@ fun CreatorHubScreen() {
         }
     }
 
+    LaunchedEffect(Unit) { refreshYoutube() }
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -61,6 +82,10 @@ fun CreatorHubScreen() {
                 OutlinedButton(onClick = { picker.launch(arrayOf("video/*")) }, modifier = Modifier.fillMaxWidth()) {
                     Text("SELECT VIDEO FROM PHONE")
                 }
+                Text(youtubeChannel, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { refreshYoutube() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("REFRESH YOUTUBE CONNECTION")
+                }
                 OutlinedTextField(
                     value = title, onValueChange = { title = it },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Video title") }, singleLine = true
@@ -69,6 +94,29 @@ fun CreatorHubScreen() {
                     value = description, onValueChange = { description = it },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Description / hashtags") }, minLines = 3
                 )
+                Button(
+                    onClick = {
+                        val uri = videoUri
+                        if (uri == null) {
+                            status = "Please select a video first."
+                        } else if (uploading) {
+                            status = "Upload is already running."
+                        } else {
+                            uploading = true
+                            status = "Uploading video to YouTube as private…"
+                            scope.launch {
+                                try {
+                                    status = uploadVideoToYoutube(context, uri, deviceId, title.ifBlank { videoName }, description)
+                                    refreshYoutube()
+                                } catch (error: Exception) {
+                                    status = error.message ?: "YouTube upload failed."
+                                } finally { uploading = false }
+                            }
+                        }
+                    },
+                    enabled = videoUri != null && !uploading,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (uploading) "UPLOADING TO YOUTUBE…" else "UPLOAD DIRECT TO YOUTUBE (PRIVATE)") }
                 Button(
                     onClick = {
                         val uri = videoUri
