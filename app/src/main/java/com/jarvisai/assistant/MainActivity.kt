@@ -946,7 +946,7 @@ private fun SettingsScreen(
         }
         var showClearHistoryDialog by remember { mutableStateOf(false) }
         var showAccessibilityDisclosure by remember { mutableStateOf(false) }
-        var overlayBeforeWake by remember { mutableStateOf(store.get("overlay_before_wake", "true").toBoolean()) }
+        var overlayBeforeWake by remember { mutableStateOf(store.get("overlay_before_wake", "false").toBoolean()) }
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(17.dp)).border(1.dp, Line, RoundedCornerShape(17.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("LOCAL DATA", color = Cyan, fontWeight = FontWeight.Bold)
             Text("Clear the locally saved conversation history. This does not cancel your AI provider account or delete data held by that provider.", color = Muted, fontSize = 11.sp)
