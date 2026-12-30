@@ -38,7 +38,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.URL
-import java.util.UUID
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -261,12 +260,7 @@ private fun SocialOAuthCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val backend = "https://late-bonus-cae6jarvis-social-backend.br1689916.workers.dev"
-    val deviceId = remember {
-        val prefs = context.getSharedPreferences("jarvis_social", android.content.Context.MODE_PRIVATE)
-        prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
-            prefs.edit().putString("device_id", it).apply()
-        }
-    }
+    val deviceId = remember { getOrCreateSocialDeviceId(context) }
     var instagramConnected by remember { mutableStateOf(false) }
     var youtubeConnected by remember { mutableStateOf(false) }
     var connectionMessage by remember { mutableStateOf("Tap refresh to check your account connections.") }
