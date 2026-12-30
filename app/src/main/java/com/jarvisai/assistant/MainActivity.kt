@@ -697,9 +697,17 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
                             onAskImage = { prompt, image -> activeTab = "Home"; submitImagePrompt(prompt, image) }
                         )
                         "Image Studio" -> ImageStudioScreen(store)
+                        "Video Editor" -> JarvisVideoEditorScreen()
+                        "Audio Transcription" -> JarvisAudioTranscriptionScreen(store)
+                        "Matter Smart Home" -> MatterCommissioningScreen()
+                        "Proactive Assistant" -> JarvisProactiveAssistantScreen(store)
                         "AI Tools" -> AiToolsScreen(
                             onPrompt = { message = it; activeTab = "Home" },
-                            onImageStudio = { activeTab = "Image Studio" }
+                            onImageStudio = { activeTab = "Image Studio" },
+                            onVideoEditor = { activeTab = "Video Editor" },
+                            onAudioTranscription = { activeTab = "Audio Transcription" },
+                            onMatter = { activeTab = "Matter Smart Home" },
+                            onProactive = { activeTab = "Proactive Assistant" }
                         )
                         else -> HomeScreen(
                             provider = provider, status = status, busy = busy, messages = messages,
@@ -1069,7 +1077,7 @@ private fun AnalyticsScreen() {
 }
 
 @Composable
-private fun AiToolsScreen(onPrompt: (String) -> Unit, onImageStudio: () -> Unit) {
+private fun AiToolsScreen(onPrompt: (String) -> Unit, onImageStudio: () -> Unit, onVideoEditor: () -> Unit, onAudioTranscription: () -> Unit, onMatter: () -> Unit, onProactive: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("AI TOOLS", color = Cyan, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("Choose a prompt to send to JARVIS.", color = Muted, fontSize = 12.sp)
@@ -1078,6 +1086,10 @@ private fun AiToolsScreen(onPrompt: (String) -> Unit, onImageStudio: () -> Unit)
         QuickAction("Make a plan", Icons.Default.EventNote, { onPrompt("Help me make a practical plan for today.") }, Modifier.fillMaxWidth())
         QuickAction("Translate", Icons.Default.Translate, { onPrompt("Translate my next message into Hindi and English.") }, Modifier.fillMaxWidth())
         QuickAction("Image Studio", Icons.Default.Psychology, onImageStudio, Modifier.fillMaxWidth())
+        QuickAction("AI Video Editor • Trim / Effects / Captions / Export", Icons.Default.VideoLibrary, onVideoEditor, Modifier.fillMaxWidth())
+        QuickAction("Audio Transcription + Summary", Icons.Default.GraphicEq, onAudioTranscription, Modifier.fillMaxWidth())
+        QuickAction("Matter Smart Home Setup", Icons.Default.Home, onMatter, Modifier.fillMaxWidth())
+        QuickAction("Proactive Daily Assistant", Icons.Default.AutoAwesome, onProactive, Modifier.fillMaxWidth())
     }
 }
 
