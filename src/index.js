@@ -47,7 +47,16 @@ async function handleCallback(request, env, provider) {
   const saved = await env.SOCIAL_TOKENS.get(`state:${state}`);
   if (!saved) return page("Connection expired", "Please return to JARVIS and start the connection again.", false);
   await env.SOCIAL_TOKENS.delete(`state:${state}`);
-  const { device_id } = JSON.parse(saved);
+  let savedState;
+  try { savedState = JSON.parse(saved); } catch {
+    await env.SOCIAL_TOKENS.delete(`state:${state}`);
+    return page("Connection failed", "The authorization state was invalid.", false, 400);
+  }
+  await env.SOCIAL_TOKENS.delete(`state:${state}`);
+  if (savedState.provider !== provider || !validDevice(savedState.device_id)) {
+    return page("Connection failed", "The authorization response did not match the provider that started it.", false, 400);
+  }
+  const { device_id } = savedState;
   try {
     const token = provider === "google" ? await exchangeGoogle(env, code) : await exchangeInstagram(env, code);
     token.connected_at = new Date().toISOString();
@@ -82,9 +91,9 @@ export default {
       auth.searchParams.set("redirect_uri", callback);
       auth.searchParams.set("response_type", "code");
       auth.searchParams.set("state", state);
-      if (provider === "instagram") auth.searchParams.set("scope", "instagram_business_basic,instagram_business_content_publish");
+      if (provider === "instagram") auth.searchParams.set("scope", "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights");
       else {
-        auth.searchParams.set("scope", "https://www.googleapis.com/auth/youtube.readonly");
+        auth.searchParams.set("scope", "https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/yt-analytics-monetary.readonly");
         auth.searchParams.set("access_type", "offline"); auth.searchParams.set("prompt", "consent");
         auth.searchParams.set("include_granted_scopes", "true");
       }
@@ -110,6 +119,52 @@ export default {
         const channel = data.items?.[0];
         return json({ ok: true, channel: channel ? { id: channel.id, title: channel.snippet?.title, thumbnail: channel.snippet?.thumbnails?.default?.url } : null });
       } catch { return json({ ok: false, error: "YOUTUBE_REQUEST_FAILED" }, 502); }
+    }
+    if (url.pathname === "/api/youtube/upload-session" && request.method === "POST") {
+      let body;
+      try { body = await request.json(); } catch { return json({ ok: false, error: "INVALID_JSON" }, 400); }
+      const device = body.device_id;
+      const title = typeof body.title === "string" ? body.title.trim() : "";
+      const description = typeof body.description === "string" ? body.description : "";
+      const contentType = typeof body.content_type === "string" ? body.content_type : "";
+      const contentLength = Number(body.content_length);
+      const privacyStatus = body.privacy_status || "private";
+      if (!validDevice(device) || !title || title.length > 100 || description.length > 5000 ||
+          !/^video\/[a-z0-9.+-]+$/i.test(contentType) || !Number.isSafeInteger(contentLength) ||
+          contentLength < 1 || contentLength > 2 * 1024 * 1024 * 1024 ||
+          !["private", "unlisted", "public"].includes(privacyStatus)) {
+        return json({ ok: false, error: "INVALID_UPLOAD_DETAILS" }, 400);
+      }
+      let token = await readToken(env, "google", device);
+      if (!token) return json({ ok: false, error: "YOUTUBE_NOT_CONNECTED" }, 401);
+      try {
+        if (token.expiry_date && token.expiry_date < Date.now() + 60000) { token = await refreshGoogle(env, token); await saveToken(env, "google", device, token); }
+        const upload = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
+          method: "POST",
+          headers: { authorization: "Bearer " + token.access_token, "content-type": "application/json; charset=UTF-8", "x-upload-content-type": contentType, "x-upload-content-length": String(contentLength) },
+          body: JSON.stringify({ snippet: { title, description }, status: { privacyStatus } })
+        });
+        const location = upload.headers.get("location");
+        if (!upload.ok || !location || !location.startsWith("https://")) return json({ ok: false, error: "YOUTUBE_UPLOAD_SESSION_FAILED" }, upload.status || 502);
+        return json({ ok: true, upload_url: location, expires_in_seconds: 3600 });
+      } catch { return json({ ok: false, error: "YOUTUBE_UPLOAD_SESSION_FAILED" }, 502); }
+    }
+    if (url.pathname === "/api/youtube/analytics" && request.method === "GET") {
+      const device = url.searchParams.get("device_id");
+      if (!validDevice(device)) return json({ ok: false, error: "INVALID_DEVICE_ID" }, 400);
+      const days = Math.min(90, Math.max(7, Number(url.searchParams.get("days")) || 28));
+      let token = await readToken(env, "google", device);
+      if (!token) return json({ ok: false, error: "YOUTUBE_NOT_CONNECTED" }, 401);
+      try {
+        if (token.expiry_date && token.expiry_date < Date.now() + 60000) { token = await refreshGoogle(env, token); await saveToken(env, "google", device, token); }
+        const end = new Date(); const start = new Date(end.getTime() - days * 86400000);
+        const iso = value => value.toISOString().slice(0, 10);
+        const query = new URLSearchParams({ ids: "channel==MINE", startDate: iso(start), endDate: iso(end), metrics: "views,estimatedMinutesWatched,averageViewDuration,subscribersGained,estimatedRevenue", dimensions: "day", sort: "day" });
+        const response = await fetch("https://youtubeanalytics.googleapis.com/v2/reports?" + query.toString(), { headers: { authorization: "Bearer " + token.access_token } });
+        const data = await response.json();
+        if (!response.ok) return json({ ok: false, error: "YOUTUBE_ANALYTICS_API_ERROR", provider_status: response.status }, response.status);
+        return json({ ok: true, column_headers: data.columnHeaders || [], rows: data.rows || [], days });
+      } catch { return json({ ok: false, error: "YOUTUBE_ANALYTICS_REQUEST_FAILED" }, 502); }
     }
     return json({ ok: false, error: "NOT_FOUND" }, 404);
   }
