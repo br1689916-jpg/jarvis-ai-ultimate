@@ -242,17 +242,29 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
     var memoryNotes by remember { mutableStateOf(PersonalMemory.load(store)) }
     var testResult by remember { mutableStateOf("") }
     var activeTab by remember { mutableStateOf("Home") }
-    var pendingAttachment by remember { mutableStateOf<Uri?>(null) }
+    var pendingAttachments by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var attachmentLabel by remember { mutableStateOf("") }
     var showAttachMenu by remember { mutableStateOf(false) }
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) { pendingAttachment = uri; attachmentLabel = "Photo selected" }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isNotEmpty()) {
+            pendingAttachments = (pendingAttachments + uris).distinct().take(8)
+            attachmentLabel = "${pendingAttachments.size} attachment(s) selected"
+        }
     }
-    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) { pendingAttachment = uri; attachmentLabel = "Video selected (sampled frames)" }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isNotEmpty()) {
+            pendingAttachments = (pendingAttachments + uris).distinct().take(8)
+            attachmentLabel = "${pendingAttachments.size} attachment(s) selected • video frames"
+        }
     }
-    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) { pendingAttachment = uri; attachmentLabel = "File selected" }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            uris.take(8).forEach { uri -> runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } }
+            pendingAttachments = (pendingAttachments + uris).distinct().take(8)
+            attachmentLabel = "${pendingAttachments.size} attachment(s) selected"
+        }
     }
     val incomingLink = (context as? MainActivity)?.incomingLink.orEmpty()
     val incomingLinkTask = (context as? MainActivity)?.incomingLinkTask.orEmpty()
@@ -524,28 +536,45 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
     }
 
     fun sendMessage() {
-        val uri = pendingAttachment
-        if (uri == null) { submitPrompt(message); return }
-        val promptText = message.ifBlank { "Please analyze this attachment and explain its contents." }
-        val mime = context.contentResolver.getType(uri).orEmpty()
+        val uris = pendingAttachments
+        if (uris.isEmpty()) { submitPrompt(message); return }
+        val promptText = message.ifBlank { "Please analyze these attachments together and explain their contents." }
         busy = true
-        status = "READING ATTACHMENT..."
+        status = "READING ${uris.size} ATTACHMENT(S)..."
         scope.launch {
             try {
-                val payload = withContext(Dispatchers.IO) { extractAttachment(context, uri, mime) }
-                pendingAttachment = null
+                val payloads = withContext(Dispatchers.IO) {
+                    uris.map { uri ->
+                        val mime = context.contentResolver.getType(uri).orEmpty()
+                        Triple(uri, mime, extractAttachment(context, uri, mime))
+                    }
+                }
+                val visualPayloads = payloads.mapNotNull { it.third.imageBase64 }
+                val textNotes = payloads.mapNotNull { (uri, mime, payload) ->
+                    val name = uri.lastPathSegment?.substringAfterLast('/') ?: "attachment"
+                    when {
+                        payload.text.isNotBlank() -> "FILE $name ($mime):\n${payload.text}"
+                        !payload.note.isNullOrBlank() -> "FILE $name ($mime): ${payload.note}"
+                        payload.imageBase64.isNullOrBlank() -> "FILE $name ($mime): content could not be extracted."
+                        else -> null
+                    }
+                }
+                val combinedImage = withContext(Dispatchers.Default) {
+                    if (visualPayloads.isEmpty()) null else combineAttachmentImages(visualPayloads)
+                }
+                pendingAttachments = emptyList()
                 attachmentLabel = ""
                 busy = false
-                if (!payload.imageBase64.isNullOrBlank()) {
-                    val contextNote = payload.note?.let { " $it" }.orEmpty()
-                    submitImagePrompt("$promptText$contextNote", payload.imageBase64)
-                } else {
-                    val note = if (payload.text.isNotBlank()) "ATTACHED FILE CONTENT ($mime):\n${payload.text}" else "Selected file type ($mime) could not be text-extracted."
-                    submitPrompt("$promptText\n\n$note")
+                val combinedPrompt = buildString {
+                    append(promptText)
+                    if (textNotes.isNotEmpty()) append("\n\nATTACHED FILES AND NOTES:\n").append(textNotes.joinToString("\n\n").take(24000))
+                    if (visualPayloads.size > 1) append("\n\nThe attached visual preview combines ${visualPayloads.size} selected images/documents/video contact sheets. Analyze each visible tile and distinguish the sources where possible.")
                 }
+                if (!combinedImage.isNullOrBlank()) submitImagePrompt(combinedPrompt, combinedImage)
+                else submitPrompt(combinedPrompt)
             } catch (error: Exception) {
                 busy = false
-                status = "ATTACHMENT ERROR: " + (error.message ?: "Could not read file")
+                status = "ATTACHMENT ERROR: " + (error.message ?: "Could not read files")
             }
         }
     }
@@ -701,9 +730,10 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
                             title = { Text("Attach to JARVIS") },
                             text = {
                                 Column {
-                                    TextButton(onClick = { showAttachMenu = false; imagePicker.launch("image/*") }) { Text("Photo / Image") }
-                                    TextButton(onClick = { showAttachMenu = false; videoPicker.launch("video/*") }) { Text("Video") }
-                                    TextButton(onClick = { showAttachMenu = false; filePicker.launch(arrayOf("*/*")) }) { Text("File / Document") }
+                                    TextButton(onClick = { showAttachMenu = false; imagePicker.launch("image/*") }) { Text("Photos / Images (up to 8)") }
+                                    TextButton(onClick = { showAttachMenu = false; videoPicker.launch("video/*") }) { Text("Videos (up to 8)") }
+                                    TextButton(onClick = { showAttachMenu = false; filePicker.launch(arrayOf("*/*")) }) { Text("Files / Documents (up to 8)") }
+                                    if (pendingAttachments.isNotEmpty()) TextButton(onClick = { pendingAttachments = emptyList(); attachmentLabel = "" }) { Text("Clear selected attachments") }
                                 }
                             },
                             confirmButton = { TextButton(onClick = { showAttachMenu = false }) { Text("CLOSE") } }
@@ -1312,6 +1342,43 @@ private fun BottomNavigation(activeTab: String, onSelect: (String) -> Unit) {
             }
         }
     }
+}
+
+
+private fun combineAttachmentImages(encodedImages: List<String>): String {
+    if (encodedImages.size == 1) return encodedImages.first()
+    val bitmaps = encodedImages.take(8).mapNotNull { encoded ->
+        runCatching { android.util.Base64.decode(encoded, android.util.Base64.DEFAULT) }
+            .mapCatching { BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull()
+    }
+    if (bitmaps.isEmpty()) return ""
+    val cellWidth = 480
+    val cellHeight = 600
+    val columns = 2
+    val rows = (bitmaps.size + columns - 1) / columns
+    val sheet = Bitmap.createBitmap(cellWidth * columns, cellHeight * rows, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(sheet)
+    canvas.drawColor(android.graphics.Color.WHITE)
+    val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    bitmaps.forEachIndexed { index, bitmap ->
+        val scale = minOf(cellWidth.toFloat() / bitmap.width, cellHeight.toFloat() / bitmap.height)
+        val width = (bitmap.width * scale).toInt().coerceAtLeast(1)
+        val height = (bitmap.height * scale).toInt().coerceAtLeast(1)
+        val left = (index % columns) * cellWidth + (cellWidth - width) / 2
+        val top = (index / columns) * cellHeight + (cellHeight - height) / 2
+        canvas.drawBitmap(bitmap, null, Rect(left, top, left + width, top + height), paint)
+        bitmap.recycle()
+    }
+    val maxDimension = 1600f
+    val scale = minOf(1f, maxDimension / maxOf(sheet.width, sheet.height))
+    val outputBitmap = if (scale < 1f) Bitmap.createScaledBitmap(sheet,
+        (sheet.width * scale).toInt().coerceAtLeast(1),
+        (sheet.height * scale).toInt().coerceAtLeast(1), true) else sheet
+    val output = ByteArrayOutputStream()
+    outputBitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)
+    if (outputBitmap !== sheet) outputBitmap.recycle()
+    sheet.recycle()
+    return android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP)
 }
 
 private data class AttachmentPayload(val imageBase64: String? = null, val text: String = "", val note: String? = null)
