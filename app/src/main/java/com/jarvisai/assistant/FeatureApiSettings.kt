@@ -31,6 +31,9 @@ fun FeatureApiSettingsPanel(store: SecureStore) {
     var videoGenKey by remember { mutableStateOf(store.get("video_generation_api_key", "")) }
     var videoEditKey by remember { mutableStateOf(store.get("video_editing_api_key", "")) }
     var searchKey by remember { mutableStateOf(store.get("web_search_api_key", store.get("brave_image_api_key", ""))) }
+    var homeUrl by remember { mutableStateOf(store.get("home_assistant_url", "")) }
+    var homeToken by remember { mutableStateOf(store.get("home_assistant_token", "")) }
+    var homeStatus by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -80,6 +83,16 @@ fun FeatureApiSettingsPanel(store: SecureStore) {
             modifier = Modifier.fillMaxWidth(), label = { Text("Web + Image Search API Key") },
             visualTransformation = PasswordVisualTransformation(), singleLine = true
         )
+        Text("SMART HOME / HOME ASSISTANT")
+        Text("Optional integration. HTTPS server + long-lived token required. Actions are allow-listed and require voice confirmation.")
+        OutlinedTextField(value = homeUrl, onValueChange = { homeUrl = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Home Assistant HTTPS URL") }, singleLine = true)
+        OutlinedTextField(value = homeToken, onValueChange = { homeToken = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Long-lived access token") }, visualTransformation = PasswordVisualTransformation(), singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { homeStatus = HomeAssistantClient.saveSettings(store, homeUrl, homeToken) ?: "Home Assistant settings saved securely." }) { Text("SAVE SMART HOME") }
+            OutlinedButton(onClick = { HomeAssistantClient.clearSettings(store); homeUrl = ""; homeToken = ""; homeStatus = "Home Assistant disconnected." }) { Text("DISCONNECT") }
+        }
+        if (homeStatus.isNotBlank()) Text(homeStatus)
+        Text("Voice: 'smart home turn on light.kitchen' → preview → 'confirm smart home'. Cancel with 'cancel smart home'.")
         Text("Note: API key save karna provider integration ko automatically activate nahi karta. Har feature ko supported model/API endpoint chahiye.")
     }
 }
