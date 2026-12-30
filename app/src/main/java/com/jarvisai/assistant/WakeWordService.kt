@@ -44,6 +44,8 @@ class WakeWordService : Service() {
     private var statusView: TextView? = null
     private var windowManager: WindowManager? = null
     private val main = Handler(Looper.getMainLooper())
+    private var restartRunnable: Runnable? = null
+    private var restartAttempts = 0
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var active = false
     private var speechLocale = "hi-IN"
@@ -130,6 +132,9 @@ class WakeWordService : Service() {
             detector?.start {
                 main.post {
                     if (!active) return@post
+                    restartAttempts = 0
+                    restartRunnable?.let { main.removeCallbacks(it) }
+                    restartRunnable = null
                     stopDetector()
                     showOverlay("Hey! I'm listening…")
                     updateNotification("Hey Jarvis detected • Listening")
@@ -139,8 +144,22 @@ class WakeWordService : Service() {
         } catch (e: Exception) {
             Log.e(TAG, "Wake word startup failed", e)
             stopDetector()
-            updateNotification("Wake word failed to start. Check microphone permission.")
+            updateNotification("Wake word failed to start. Retrying automatically…")
+            scheduleDetectorRestart()
         }
+    }
+
+    private fun scheduleDetectorRestart() {
+        if (!active) return
+        restartRunnable?.let { main.removeCallbacks(it) }
+        val delay = (2_000L shl restartAttempts.coerceAtMost(5)).coerceAtMost(60_000L)
+        restartAttempts = (restartAttempts + 1).coerceAtMost(6)
+        val task = Runnable {
+            restartRunnable = null
+            if (active && detector == null) startDetector()
+        }
+        restartRunnable = task
+        main.postDelayed(task, delay)
     }
 
     private fun showOverlay(message: String) {
@@ -426,6 +445,8 @@ class WakeWordService : Service() {
         active = false
         isRunning = false
         running.value = false
+        restartRunnable?.let { main.removeCallbacks(it) }
+        restartRunnable = null
         main.removeCallbacksAndMessages(null)
         stopDetector()
         stopRecognizer()
