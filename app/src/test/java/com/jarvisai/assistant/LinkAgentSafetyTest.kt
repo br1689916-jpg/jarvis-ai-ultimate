@@ -65,4 +65,13 @@ class LinkAgentSafetyTest {
     @Test fun returnsNullForIncompleteJson() {
         assertNull(extractAgentJson("{\"summary\":\"unfinished"))
     }
+
+    @Test fun acceptsCustomAppSchemesButRejectsDangerousSchemes() {
+        assertTrue(isSafeExternalAppScheme("mybankapp"))
+        assertTrue(isSafeExternalAppScheme("com.example.app"))
+        assertTrue(isSafeExternalAppScheme("whatsapp"))
+        listOf("javascript", "file", "content", "data", "https", "http").forEach {
+            assertFalse(isSafeExternalAppScheme(it))
+        }
+    }
 }
