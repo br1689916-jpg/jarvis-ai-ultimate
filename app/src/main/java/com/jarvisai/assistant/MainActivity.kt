@@ -78,6 +78,13 @@ private val Muted = Color(0xFF91AEC3)
 private val Green = Color(0xFF00E6B0)
 private val Line = Color(0xFF12364B)
 
+/** Allow app-owned deep links for explicit Android handoff, but never script or local-resource schemes. */
+private fun isSafeExternalAppScheme(scheme: String): Boolean {
+    val normalized = scheme.lowercase(Locale.ROOT)
+    return normalized.matches(Regex("^[a-z][a-z0-9+.-]{0,31}$")) &&
+        normalized !in setOf("http", "https", "javascript", "file", "content", "data", "about", "blob", "chrome", "resource")
+}
+
 class MainActivity : ComponentActivity() {
     private lateinit var tts: TextToSpeech
     var incomingLink by mutableStateOf("")
@@ -91,7 +98,7 @@ class MainActivity : ComponentActivity() {
             ?: source?.getStringExtra(Intent.EXTRA_TEXT)
                 ?.let {
                     Regex(
-                        "(?:https?://|intent://|(?:mailto|tel|sms|smsto|geo|market|whatsapp|tg|instagram|youtube|spotify):)[^\\s]+",
+                        "(?:https?://|[a-z][a-z0-9+.-]*://|(?:mailto|tel|sms|smsto|geo|market):)[^\\s]+",
                         RegexOption.IGNORE_CASE
                     ).find(it)?.value
                 }
@@ -103,7 +110,7 @@ class MainActivity : ComponentActivity() {
         val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
         val webLink = scheme in setOf("https", "http") &&
             !uri.host.isNullOrBlank() && uri.encodedAuthority?.contains("@") != true
-        val appLink = scheme in setOf("intent", "mailto", "tel", "sms", "smsto", "geo", "market", "whatsapp", "tg", "instagram", "youtube", "spotify")
+        val appLink = scheme != "http" && scheme != "https" && isSafeExternalAppScheme(scheme)
         if (webLink || appLink) incomingLink = candidate
     }
 
@@ -319,7 +326,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
             normalizeAgentUrl(raw) ?: runCatching {
                 val uri = Uri.parse(raw)
                 val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
-                if (raw.length <= 4096 && scheme in setOf("intent", "mailto", "tel", "sms", "smsto", "geo", "market", "whatsapp", "tg", "instagram", "youtube", "spotify")) raw else null
+                if (raw.length <= 4096 && isSafeExternalAppScheme(scheme)) raw else null
             }.getOrNull()
         }
         if (requestedUrl != null) {
