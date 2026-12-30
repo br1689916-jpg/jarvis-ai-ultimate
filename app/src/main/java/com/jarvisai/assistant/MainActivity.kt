@@ -245,6 +245,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
         if (uri != null) { pendingAttachment = uri; attachmentLabel = "File selected" }
     }
     val incomingLink = (context as? MainActivity)?.incomingLink.orEmpty()
+    val incomingLinkTask = (context as? MainActivity)?.incomingLinkTask.orEmpty()
     LaunchedEffect(incomingLink) {
         if (incomingLink.isNotBlank()) activeTab = "Link Agent"
     }
