@@ -164,19 +164,22 @@ fun LinkAgentScreen(
         val script = """
             (function(){
               const blocked = /password|passwd|otp|one.time|cvv|card.number|credit.card|debit.card|secret|token/i;
-              const safeText = e => (e.innerText || e.getAttribute('aria-label') || e.getAttribute('placeholder') || e.value || '').trim().slice(0,180);
+              // Never read current field values: they may contain private user-entered data.
+              const safeText = e => (e.innerText || e.getAttribute('aria-label') || e.getAttribute('placeholder') || '').trim().slice(0,180);
               let id = 0, elements = [];
               document.querySelectorAll('a,button,input,textarea,select,[role=button]').forEach(e => {
                 if (elements.length >= 100) return;
                 const tag = e.tagName.toLowerCase(), type = (e.type || '').toLowerCase();
                 const label = safeText(e);
-                const meta = [label,e.name,e.id,e.getAttribute('autocomplete')].join(' ');
-                if (e.disabled || e.type === 'hidden' || type === 'password' || blocked.test(meta)) return;
-                if (tag === 'input' && !['text','search','email','tel','url','number'].includes(type)) return;
-                if (tag === 'button' && (type === 'submit' || /pay|purchase|buy|delete|remove|send|post|publish|confirm|checkout|log ?out/i.test(label))) return;
+                const placeholder = e.getAttribute('placeholder') || '';
+                const meta = [label,placeholder,e.name,e.id,e.getAttribute('autocomplete'),type].join(' ');
+                if (e.disabled || type === 'hidden' || type === 'password' || blocked.test(meta)) return;
+                if (tag === 'input' && !['text','search','email','tel','url','number','checkbox','radio'].includes(type)) return;
+                if ((tag === 'button' || e.getAttribute('role') === 'button') && (type === 'submit' || /pay|purchase|buy|delete|remove|send|post|publish|confirm|checkout|log ?out/i.test(label))) return;
                 if (/pay|purchase|buy|delete|remove|send|post|publish|checkout|log ?out/i.test(label)) return;
                 const n = id++; e.setAttribute('data-jarvis-agent-id', String(n));
-                elements.push({id:n,tag:tag,type:type,label:label,placeholder:e.getAttribute('placeholder')||'',href:tag==='a'?e.href:''});
+                const options = tag === 'select' ? Array.from(e.options).slice(0,40).map(o => ({value:o.value,label:(o.textContent||'').trim().slice(0,100),disabled:o.disabled})) : [];
+                elements.push({id:n,tag:tag,type:type,label:label,placeholder:placeholder,href:tag==='a'?e.href:'',checked:!!e.checked,options:options});
               });
               return JSON.stringify({title:document.title,url:location.href,text:(document.body?.innerText||'').slice(0,9000),elements:elements});
             })()
@@ -207,7 +210,7 @@ fun LinkAgentScreen(
                     val response = withContext(Dispatchers.IO) {
                         AiEngine.chat(
                             provider, apiKey, model, endpoint, emptyList(),
-                            "You are JARVIS Link Agent. User task: $task\nAnalyze only the supplied page snapshot. Return ONLY valid JSON: {\"summary\":\"short explanation\",\"actions\":[{\"type\":\"fill\"|\"click\",\"elementId\":0,\"label\":\"visible label\",\"value\":\"text for fill only\"}]}. Use only listed element IDs. Suggest at most 5 actions. Never propose submit, login, password/OTP entry, payment, purchase, checkout, sending messages, posting/publishing, deleting, account changes, or actions that expose private data. Do not invent elements. Filling is allowed only for ordinary visible text/search fields. Clicking is allowed only for safe navigation links or non-submit buttons. If the task needs a blocked action, return no actions and explain why.\nPAGE SNAPSHOT:\n$pageSummary"
+                            "You are JARVIS Link Agent. User task: $task\nAnalyze only the supplied page snapshot. Return ONLY valid JSON: {\"summary\":\"short explanation\",\"actions\":[{\"type\":\"fill\"|\"click\"|\"select\"|\"check\"|\"scroll\",\"elementId\":0,\"label\":\"visible label\",\"value\":\"value for fill/select or true/false for check\"}]}. Use only listed element IDs and existing select options. Suggest at most 5 actions. Never propose submit, login, password/OTP entry, payment, purchase, checkout, sending messages, posting/publishing, deleting, account changes, or actions that expose private data. Do not invent elements. Filling is allowed only for ordinary visible text/search fields. Clicking is allowed only for safe HTTPS navigation links or non-submit buttons. Select only an option shown in the snapshot. Check/uncheck only ordinary checkboxes or choose a radio option. Scroll only to a listed visible element. If the task needs a blocked action, return no actions and explain why.\nPAGE SNAPSHOT:\n$pageSummary"
                         )
                     }
                     val parsed = extractAgentJson(response)
@@ -219,7 +222,7 @@ fun LinkAgentScreen(
                         val id = item.optInt("elementId", -1)
                         val label = item.optString("label").take(120)
                         val value = item.optString("value").take(500)
-                        if ((type == "fill" || type == "click") && id in 0..99) {
+                        if (type in setOf("fill", "click", "select", "check", "scroll") && id in 0..99) {
                             proposed.add(LinkAgentAction(type, id, label, value))
                         }
                     }
@@ -255,12 +258,23 @@ fun LinkAgentScreen(
                 const e = document.querySelector('[data-jarvis-agent-id="'+a.id+'"]');
                 if (!e || e.disabled) { results.push('Skipped unavailable element '+a.id); continue; }
                 const label = (e.innerText || e.getAttribute('aria-label') || e.getAttribute('placeholder') || '').trim();
-                if (/password|otp|pay|purchase|buy|delete|remove|send|post|publish|checkout|log ?out/i.test(label)) { results.push('Blocked sensitive action'); continue; }
-                if (a.type === 'fill' && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') && !['password','hidden','submit'].includes((e.type||'').toLowerCase())) {
+                const type = (e.type || '').toLowerCase();
+                const meta = [label,e.getAttribute('placeholder'),e.name,e.id,e.getAttribute('autocomplete'),type].join(' ');
+                if (/password|passwd|otp|one.time|cvv|card.number|credit.card|debit.card|secret|token|pay|purchase|buy|delete|remove|send|post|publish|checkout|log ?out/i.test(meta)) { results.push('Blocked sensitive action'); continue; }
+                if (a.type === 'fill' && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') && ['text','search','email','tel','url','number'].includes(type) && typeof a.value === 'string' && a.value.length <= 500 && !/password|passwd|otp|cvv|credit.card|debit.card|bank|upi/i.test(a.value)) {
                   e.focus(); e.value = a.value; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); results.push('Filled '+(label || 'text field'));
-                } else if (a.type === 'click' && e.tagName === 'A' && /^https?:/.test(e.href) && !/logout|delete|checkout|payment|purchase/i.test(e.href)) {
+                } else if (a.type === 'select' && e.tagName === 'SELECT' && Array.from(e.options).some(o => !o.disabled && (o.value === a.value || (o.textContent||'').trim() === a.value))) {
+                  const option = Array.from(e.options).find(o => !o.disabled && (o.value === a.value || (o.textContent||'').trim() === a.value));
+                  e.value = option.value; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); results.push('Selected '+(option.textContent||option.value));
+                } else if (a.type === 'check' && e.tagName === 'INPUT' && type === 'checkbox' && ['true','false'].includes(String(a.value))) {
+                  e.checked = String(a.value) === 'true'; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); results.push((e.checked?'Checked ':'Unchecked ')+(label||'checkbox'));
+                } else if (a.type === 'check' && e.tagName === 'INPUT' && type === 'radio' && String(a.value) === 'true') {
+                  e.checked = true; e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); results.push('Selected '+(label||'radio option'));
+                } else if (a.type === 'scroll') {
+                  e.scrollIntoView({behavior:'smooth',block:'center'}); results.push('Scrolled to '+(label||'element'));
+                } else if (a.type === 'click' && e.tagName === 'A' && /^https:\/\//i.test(e.href) && !/logout|delete|checkout|payment|purchase/i.test(e.href)) {
                   e.click(); results.push('Opened '+(label || e.href));
-                } else if (a.type === 'click' && e.tagName === 'BUTTON' && (e.type||'').toLowerCase() === 'button' && !/submit|pay|buy|delete|send|post|publish/i.test(label)) {
+                } else if (a.type === 'click' && ((e.tagName === 'BUTTON' && type === 'button') || e.getAttribute('role') === 'button') && !/submit|pay|buy|delete|send|post|publish|checkout/i.test(label)) {
                   e.click(); results.push('Clicked '+(label || 'button'));
                 } else { results.push('Skipped action not allowed by safety rules'); }
               }
