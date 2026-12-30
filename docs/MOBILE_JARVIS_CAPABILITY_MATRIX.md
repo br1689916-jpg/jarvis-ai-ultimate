@@ -24,7 +24,7 @@ This checklist defines mobile-compatible capabilities inspired by the fictional 
 | Image studio | Gemini image generation/edit path | Verify current model/API behavior and failure recovery |
 | Creator/social | YouTube/Instagram OAuth flow, direct private YouTube upload, YouTube Analytics, Instagram professional-account insights, app launch and share-sheet handoff | Cloudflare Worker deployment and provider approval still required; Instagram direct media publishing needs public media hosting and a publish workflow; revenue metrics are not payout guarantees |
 | Video editing | No complete in-app timeline/edit/export workflow verified | Trim, crop, captions, audio, effects, render/export remain to be implemented |
-| Smart home/IoT | No verified device-control integration | Requires explicit Home Assistant/Matter or vendor integration and scoped credentials |
+| Smart home/IoT | Optional Home Assistant HTTPS REST bridge; allow-listed light/switch/fan/cover/scene/script actions with preview + explicit confirmation | Requires user-configured server/token; live server test pending; Matter commissioning not implemented |
 | Calendar/comms | App/service shortcuts and Android handoffs | Full workflows require scoped Android APIs or official OAuth integrations |
 
 ## Mobile-compatible feature backlog
@@ -38,11 +38,11 @@ This checklist defines mobile-compatible capabilities inspired by the fictional 
 - [ ] Backward-compatibility tests for encrypted preferences and history.
 
 ### P1 — Stark-inspired phone control
-- [ ] User-approved routines/macros using safe allow-listed Android intents and accessibility actions.
+- [x] User-approved routines/macros using safe allow-listed Android intents and accessibility actions (device validation pending).
 - [ ] Refreshable battery, charging, network, storage and supported thermal status.
 - [ ] Contextual assistant overlay with visible mic state and stop/pause controls.
-- [ ] Optional notification summaries after explicit notification-listener opt-in.
-- [ ] Calendar read/create through Android Calendar Provider, with confirmation before writes.
+- [x] Optional notification summaries after explicit notification-listener opt-in (device validation pending).
+- [x] Calendar read through Android Calendar Provider; existing calendar-create handoff remains (permission/device validation pending).
 - [ ] Maps/navigation, timer/alarm, app launch and share-sheet actions.
 - [ ] Offline fallback for core device status and safe commands.
 
@@ -54,7 +54,7 @@ This checklist defines mobile-compatible capabilities inspired by the fictional 
 - [ ] Official YouTube/Instagram API workflows only where permissions and provider policies allow.
 
 ### P3 — Connected environment
-- [ ] Optional Home Assistant integration using a user-configured server and scoped token.
+- [x] Optional Home Assistant HTTPS integration using a user-configured token and confirmation-gated allow-listed actions (live server validation pending).
 - [ ] Matter-compatible control only through supported Android commissioning/API flows.
 - [ ] Per-integration status, revoke/disconnect and data-deletion controls.
 - [ ] Do not claim universal account linking; each third-party service needs a supported API/OAuth flow.
