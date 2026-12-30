@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import kotlinx.coroutines.launch
-import java.util.UUID
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -29,12 +28,7 @@ fun CreatorHubScreen() {
     var instagramInsights by remember { mutableStateOf("Instagram insights not loaded.") }
     var uploading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val deviceId = remember {
-        val prefs = context.getSharedPreferences("jarvis_social", android.content.Context.MODE_PRIVATE)
-        prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
-            prefs.edit().putString("device_id", it).apply()
-        }
-    }
+    val deviceId = remember { getOrCreateSocialDeviceId(context) }
 
     fun refreshYoutube() {
         scope.launch {
