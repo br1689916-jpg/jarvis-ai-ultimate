@@ -45,6 +45,24 @@ object AccessibilityCommandPolicy {
         return target.takeIf { it.isNotBlank() }
     }
 
+    /** Extracts explicit text-entry commands while preserving the dictated text. */
+    fun extractTypeText(raw: String): String? {
+        val patterns = listOf(
+            Regex("""^\\s*(?:please\\s+)?type\\s+(.+)$""", RegexOption.IGNORE_CASE),
+            Regex("""^\\s*(?:कृपया\\s*)?(?:टाइप करो|लिखो|लिख दीजिए|लिखें)\\s+(.+)$""")
+        )
+        return patterns.firstNotNullOfOrNull { pattern ->
+            pattern.find(raw)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+        }?.takeIf { it.length <= 500 }
+    }
+
+    fun containsSensitiveTextCue(text: String): Boolean {
+        val normalized = normalize(text)
+        val cues = listOf("password", "passcode", "one time password", "otp", "pin code", "cvv",
+            "card number", "bank account", "upi pin", "पासवर्ड", "ओटीपी", "पिन", "सीवीवी")
+        return cues.any { normalized.contains(normalize(it)) }
+    }
+
     fun isSensitiveTapTarget(target: String): Boolean {
         val normalized = normalize(target)
         if (normalized.isBlank()) return true
