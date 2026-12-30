@@ -10,6 +10,32 @@ import java.util.Locale
 
 /** Exact spoken shortcuts. Reminders reuse the app's single ReminderManager. */
 object VoiceFeatureActions {
+    /** Returns a task and delay for explicit spoken reminder phrases. */
+    fun parseReminder(raw: String): Pair<String, Long>? {
+        val input = raw.trim()
+        val patterns = listOf(
+            Regex("(?i)^remind me to (.+?) in (\\d+)\\s*(minutes?|mins?|hours?|hrs?|days?)$"),
+            Regex("(?i)^remind me (.+?) after (\\d+)\\s*(minutes?|mins?|hours?|hrs?|days?)$"),
+            Regex("(?i)^mujhe (.+?) yaad dilana (\\d+)\\s*(minute|minutes|ghante|hours|din|days?) baad$"),
+            Regex("(?i)^(.+?) yaad dilana (\\d+)\\s*(minute|minutes|ghante|hours|din|days?) baad$"),
+            Regex("^मुझे (.+?) याद दिलाना (\\d+)\\s*(मिनट|मिनटों|घंटे|दिन) बाद$")
+        )
+        for ((index, pattern) in patterns.withIndex()) {
+            val match = pattern.matchEntire(input) ?: continue
+            val task = match.groupValues[1].trim().take(160)
+            val amount = match.groupValues[2].toLongOrNull() ?: return null
+            val unit = match.groupValues[3].lowercase(Locale.ROOT)
+            val minutes = when {
+                unit.startsWith("hour") || unit.startsWith("hr") || unit == "ghante" || unit == "घंटे" -> amount * 60L
+                unit.startsWith("day") || unit == "din" || unit == "दिन" -> amount * 1440L
+                else -> amount
+            }
+            if (task.isBlank() || minutes !in 1L..525600L) return null
+            return task to minutes
+        }
+        return null
+    }
+
     fun handle(context: Context, store: SecureStore, raw: String): String? {
         val q = raw.trim()
         val lower = q.lowercase(Locale.ROOT)
