@@ -19,7 +19,7 @@ The 24 non-target branches were compared against the target branch. Core Android
 | feature/jarvis-creator-hub | Creator Hub | Creator Hub video sharing is present. Facebook publishing UI from that branch is intentionally not copied because the product requirement excludes Facebook. |
 | feature/jarvis-lens-and-core-fixes | Lens/core fixes | Behind the target branch; no unique commits to port. |
 | feature/jarvis-lens-translate-search-talk | Lens translate/search/talk | Current Lens combines Lens Tools and photo/vision analysis; Hindi/English OCR, translate, search, talk and history are in the existing tools screen. |
-| feature/jarvis-voice-tools-ocr-reminders | Voice shortcuts, OCR, reminders | Current OCR and WorkManager reminders are retained. Expanded English/Hindi/Hinglish reminder parsing is being integrated through the persistent reminder manager. |
+| feature/jarvis-voice-tools-ocr-reminders | Voice shortcuts, OCR, reminders | Current OCR and WorkManager reminders are retained. Expanded English/Hindi/Hinglish reminder parsing is integrated through the persistent WorkManager reminder manager. |
 | feature/mobile-jarvis-expansion-audit | Mobile feature audit docs | Documentation-only branch and behind the target branch. |
 | feature/voice-ocr-reminders | Voice OCR/reminders | Superseded by current OCR and persistent WorkManager reminder implementation. |
 | fix/all-old-features-plus-lens-tools | Preserve old features and Lens tools | Current implementation has newer AI/provider, security, attachment, and Lens code; branch snapshots are not overlaid on newer core files. |
@@ -38,7 +38,8 @@ The 24 non-target branches were compared against the target branch. Core Android
 
 - Link Agent and Website Browser hand off supported Android app/deep links to the OS resolver; HTTPS pages remain in the in-app browser. Unsafe schemes are blocked and intent:// web fallbacks are accepted only when they are HTTPS.
 - Link Agent can explicitly open a pasted app/deep link using an installed Android handler.
-- Voice shortcuts can open common installed Android apps.
+- Voice shortcuts can open common installed Android apps and invoke supported Android lock-screen, screenshot, power-menu, and split-screen actions through Accessibility.
+- The selectable AI provider list is limited to Gemini, Groq, and OpenRouter; older provider engines remain in code for backward compatibility but are no longer selectable.
 - Voice reminders accept additional English, Hindi and Hinglish time phrases and route through the existing WorkManager-based reminder scheduler.
 - Wake overlay now defaults to appearing only after Hey JARVIS; the previous always-visible mode remains user-selectable.
 
