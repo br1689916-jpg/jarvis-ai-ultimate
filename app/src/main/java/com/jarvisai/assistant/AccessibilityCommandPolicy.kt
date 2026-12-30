@@ -58,8 +58,9 @@ object AccessibilityCommandPolicy {
 
     fun containsSensitiveTextCue(text: String): Boolean {
         val normalized = normalize(text)
-        val cues = listOf("password", "passcode", "one time password", "otp", "pin code", "cvv",
-            "card number", "bank account", "upi pin", "पासवर्ड", "ओटीपी", "पिन", "सीवीवी")
+        val cues = listOf("password", "passcode", "one time password", "otp", "pin", "cvv",
+            "security code", "verification code", "card number", "credit card", "debit card",
+            "bank account", "account number", "upi", "पासवर्ड", "ओटीपी", "पिन", "सीवीवी")
         return cues.any { normalized.contains(normalize(it)) }
     }
 
