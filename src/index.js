@@ -126,7 +126,7 @@ export default {
           token = await refreshInstagram(token);
           await saveToken(env, "instagram", device, token);
         }
-        const version = /^v\\d+\\.\\d+$/.test(env.META_GRAPH_API_VERSION || "") ? env.META_GRAPH_API_VERSION : "v27.0";
+        const version = /^v\d+\.\d+$/.test(env.META_GRAPH_API_VERSION || "") ? env.META_GRAPH_API_VERSION : "v27.0";
         const accountId = token.user_id;
         if (!accountId) return json({ ok: false, error: "INSTAGRAM_ACCOUNT_ID_MISSING" }, 502);
         const query = new URLSearchParams({ metric: "views,reach,profile_views", period: "day", metric_type: "total_value" });
