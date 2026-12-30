@@ -92,12 +92,13 @@ fun LinkAgentScreen(
     apiKey: String,
     model: String,
     endpoint: String,
-    initialUrl: String = ""
+    initialUrl: String = "",
+    initialTask: String = ""
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var address by remember(initialUrl) { mutableStateOf(initialUrl.ifBlank { "https://" }) }
-    var task by remember { mutableStateOf("") }
+    var task by remember(initialTask) { mutableStateOf(initialTask) }
     var pageTitle by remember { mutableStateOf("No page loaded") }
     var pageText by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Connect a website link to begin.") }
