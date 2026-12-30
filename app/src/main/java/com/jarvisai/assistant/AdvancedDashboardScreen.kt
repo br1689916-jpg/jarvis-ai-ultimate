@@ -25,12 +25,13 @@ import org.json.JSONObject
 fun AdvancedDashboardScreen(history: ChatHistoryStore, onClearHistory: () -> Unit, speechRate: Float, onSpeechRate: (Float) -> Unit) {
     val context = LocalContext.current
     val battery = remember { context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager }
+    var refreshCounter by remember { mutableIntStateOf(0) }
     val secureStore = remember { SecureStore(context) }
     var voiceLanguage by remember { mutableStateOf(secureStore.get("speech_language", "hi-IN")) }
     var voicePitch by remember { mutableFloatStateOf(secureStore.get("speech_pitch", "0.82").toFloatOrNull() ?: 0.82f) }
     var languageMenu by remember { mutableStateOf(false) }
-    val level = remember { battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0,100) }
-    val network = remember {
+    val level = remember(refreshCounter) { battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0,100) }
+    val network = remember(refreshCounter) {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val active = cm.activeNetwork
         val caps = cm.getNetworkCapabilities(active)
@@ -40,6 +41,38 @@ fun AdvancedDashboardScreen(history: ChatHistoryStore, onClearHistory: () -> Uni
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data connected"
             else -> "Connected"
         }
+    }
+    val storage = remember(refreshCounter) {
+        runCatching {
+            val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+            val free = stat.availableBytes / (1024L * 1024L * 1024L)
+            val total = stat.totalBytes / (1024L * 1024L * 1024L)
+            "$free GB free of $total GB"
+        }.getOrDefault("Unavailable")
+    }
+    val charging = remember(refreshCounter) {
+        val status = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS)
+        when (status) {
+            android.os.BatteryManager.BATTERY_STATUS_CHARGING -> "Charging"
+            android.os.BatteryManager.BATTERY_STATUS_FULL -> "Fully charged"
+            android.os.BatteryManager.BATTERY_STATUS_DISCHARGING -> "On battery"
+            else -> "Status unavailable"
+        }
+    }
+    val thermal = remember(refreshCounter) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            when (power.currentThermalStatus) {
+                android.os.PowerManager.THERMAL_STATUS_NONE -> "Normal"
+                android.os.PowerManager.THERMAL_STATUS_LIGHT -> "Light"
+                android.os.PowerManager.THERMAL_STATUS_MODERATE -> "Moderate"
+                android.os.PowerManager.THERMAL_STATUS_SEVERE -> "Severe"
+                android.os.PowerManager.THERMAL_STATUS_CRITICAL -> "Critical"
+                android.os.PowerManager.THERMAL_STATUS_EMERGENCY -> "Emergency"
+                android.os.PowerManager.THERMAL_STATUS_SHUTDOWN -> "Shutdown risk"
+                else -> "Unknown"
+            }
+        } else "Not supported on this Android version"
     }
     val mic = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     val camera = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -54,10 +87,15 @@ fun AdvancedDashboardScreen(history: ChatHistoryStore, onClearHistory: () -> Uni
         }.onFailure { message = "Export failed: ${it.message}" }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("DEVICE & PRIVACY DASHBOARD", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("DEVICE & PRIVACY DASHBOARD", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = { refreshCounter++ }) { Text("REFRESH") }
+        }
         Card { Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Text("Battery: $level%")
+            Text("Battery: $level% • $charging")
             Text("Network: $network")
+            Text("Storage: $storage")
+            Text("Thermal status: $thermal")
             Text("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             val runtime = Runtime.getRuntime()
             Text("JARVIS app memory: ${(runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)} MB / max ${runtime.maxMemory() / (1024 * 1024)} MB")
