@@ -3,6 +3,7 @@ package com.jarvisai.assistant
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.media.AudioManager
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import java.net.URLEncoder
@@ -45,6 +46,29 @@ object VoiceFeatureActions {
                 "मुझे तुमसे प्यार है", "तुमसे प्यार है")) {
             return "I love you too! ❤️ Main hamesha tumhara supportive JARVIS dost hoon."
         }
+        // Stark-inspired media volume control through Android's supported AudioManager API.
+        val volumeAction = when {
+            listOf("volume up", "increase volume", "turn volume up", "louder", "आवाज बढ़ाओ", "वॉल्यूम बढ़ाओ", "आवाज तेज करो").any { lower == it } -> AudioManager.ADJUST_RAISE
+            listOf("volume down", "decrease volume", "turn volume down", "quieter", "आवाज कम करो", "वॉल्यूम कम करो", "आवाज धीमी करो").any { lower == it } -> AudioManager.ADJUST_LOWER
+            listOf("mute", "mute volume", "mute sound", "आवाज बंद करो", "वॉल्यूम म्यूट करो").any { lower == it } -> AudioManager.ADJUST_MUTE
+            listOf("unmute", "unmute volume", "sound on", "आवाज चालू करो", "वॉल्यूम अनम्यूट करो").any { lower == it } -> AudioManager.ADJUST_UNMUTE
+            else -> null
+        }
+        if (volumeAction != null) {
+            return try {
+                val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, volumeAction, AudioManager.FLAG_SHOW_UI)
+                when (volumeAction) {
+                    AudioManager.ADJUST_RAISE -> "Media volume increased."
+                    AudioManager.ADJUST_LOWER -> "Media volume decreased."
+                    AudioManager.ADJUST_MUTE -> "Media volume muted."
+                    else -> "Media volume unmuted."
+                }
+            } catch (_: Exception) {
+                "Android could not change media volume."
+            }
+        }
+
         // Protected Android connectivity controls are exposed through Quick Settings.
         // Android 10+ blocks ordinary apps from silently changing Wi-Fi/mobile data,
         // and airplane mode/hotspot require privileged system access.
