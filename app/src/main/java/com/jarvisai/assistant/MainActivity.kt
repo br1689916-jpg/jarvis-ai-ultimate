@@ -697,7 +697,7 @@ private fun JarvisApp(store: SecureStore, speak: (String) -> Unit, stopSpeech: (
                             onAskImage = { prompt, image -> activeTab = "Home"; submitImagePrompt(prompt, image) }
                         )
                         "Image Studio" -> ImageStudioScreen(store)
-                        "Video Editor" -> JarvisVideoEditorScreen()
+                        "Video Editor" -> JarvisVideoEditorScreen(store)
                         "Audio Transcription" -> JarvisAudioTranscriptionScreen(store)
                         "Matter Smart Home" -> MatterCommissioningScreen()
                         "Proactive Assistant" -> JarvisProactiveAssistantScreen(store)
