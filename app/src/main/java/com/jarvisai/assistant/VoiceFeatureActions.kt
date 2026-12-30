@@ -62,6 +62,7 @@ object VoiceFeatureActions {
             else NotificationDigestService.openSettings(context)
         }
         CalendarAgendaReader.parseRange(q)?.let { range -> return CalendarAgendaReader.read(context, range) }
+        HomeAssistantClient.handle(context, store, q)?.let { return it }
         StarkRoutineEngine.handle(context, store, q)?.let { return it }
         val affection = lower.replace(Regex("[.!?,।❤️💕]+"), "").trim()
         if (affection in setOf("i love you", "love you", "i love u", "luv u",
