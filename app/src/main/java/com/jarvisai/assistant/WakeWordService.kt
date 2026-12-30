@@ -122,7 +122,7 @@ class WakeWordService : Service() {
         try {
             // Preserve the classic always-visible overlay, while also supporting the
             // newer popup-only-after-wake behavior as a user-selectable setting.
-            val showBeforeWake = SecureStore(this).get("overlay_before_wake", "true").toBoolean()
+            val showBeforeWake = SecureStore(this).get("overlay_before_wake", "false").toBoolean()
             if (showBeforeWake) showOverlay("JARVIS ready • Say Hey Jarvis or tap TALK")
 
             detector = OpenWakeWord.Builder(this)
