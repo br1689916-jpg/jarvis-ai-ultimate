@@ -3,6 +3,7 @@ package com.jarvisai.assistant
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
+import android.os.Build
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -20,6 +21,14 @@ class JarvisAccessibilityService : AccessibilityService() {
             "recent", "recent apps", "open recent apps", "हाल के ऐप", "हाल के ऐप खोलो" -> globalAction(GLOBAL_ACTION_RECENTS, "Opening recent apps")
             "notifications", "open notifications", "notification panel", "नोटिफिकेशन", "नोटिफिकेशन खोलो" -> globalAction(GLOBAL_ACTION_NOTIFICATIONS, "Opening notifications")
             "quick settings", "open quick settings", "क्विक सेटिंग", "क्विक सेटिंग खोलो" -> globalAction(GLOBAL_ACTION_QUICK_SETTINGS, "Opening quick settings")
+            "power menu", "open power menu", "पावर मेन्यू", "पावर मेनू खोलो" -> globalAction(GLOBAL_ACTION_POWER_DIALOG, "Opening power menu")
+            "split screen", "toggle split screen", "स्प्लिट स्क्रीन" -> globalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN, "Toggling split screen")
+            "lock screen", "lock phone", "फोन लॉक करो", "स्क्रीन लॉक करो" ->
+                if (Build.VERSION.SDK_INT >= 28) globalAction(GLOBAL_ACTION_LOCK_SCREEN, "Locking screen")
+                else "Screen locking by Accessibility requires Android 9 or later."
+            "take screenshot", "screenshot", "capture screen", "स्क्रीनशॉट लो", "स्क्रीनशॉट खींचो" ->
+                if (Build.VERSION.SDK_INT >= 28) globalAction(GLOBAL_ACTION_TAKE_SCREENSHOT, "Taking screenshot")
+                else "Accessibility screenshot requires Android 9 or later."
             "swipe left", "बाएं स्वाइप", "बाईं तरफ स्वाइप" -> swipe(0.85f, 0.5f, 0.15f, 0.5f, "Swiping left")
             "swipe right", "दाएं स्वाइप", "दाईं तरफ स्वाइप" -> swipe(0.15f, 0.5f, 0.85f, 0.5f, "Swiping right")
             "swipe up", "ऊपर स्वाइप" -> swipe(0.5f, 0.8f, 0.5f, 0.2f, "Swiping up")
