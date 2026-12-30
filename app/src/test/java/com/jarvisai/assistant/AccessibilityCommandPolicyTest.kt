@@ -29,6 +29,7 @@ class AccessibilityCommandPolicyTest {
         assertNull(AccessibilityCommandPolicy.extractTypeText("type " + "a".repeat(501)))
         assertTrue(AccessibilityCommandPolicy.containsSensitiveTextCue("type my password is secret"))
         assertTrue(AccessibilityCommandPolicy.containsSensitiveTextCue("OTP 123456"))
+        assertTrue(AccessibilityCommandPolicy.containsSensitiveTextCue("my PIN is 1234"))
         assertFalse(AccessibilityCommandPolicy.containsSensitiveTextCue("Hello JARVIS"))
     }
 
