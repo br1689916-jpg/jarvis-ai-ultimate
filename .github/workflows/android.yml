@@ -68,6 +68,15 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
 
+      - name: Verify optimized APK signature and manifest
+        run: |
+          OPTIMIZED_APK=app/build/outputs/apk/optimized/app-optimized.apk
+          test -s "$OPTIMIZED_APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$OPTIMIZED_APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$OPTIMIZED_APK" | tee optimized-badging.txt
+          grep -q "package: name='com.jarvisai.assistant'" optimized-badging.txt
+          grep -q "sdkVersion:'35'" optimized-badging.txt
+
       - name: Prepare private release signing key
         if: env.JARVIS_KEYSTORE_BASE64 != '' && env.JARVIS_KEYSTORE_PASSWORD != '' && env.JARVIS_KEY_ALIAS != '' && env.JARVIS_KEY_PASSWORD != ''
         run: |
@@ -94,7 +103,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload optimized installable APK
+      - name: Upload optimized APK
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-AI-optimized-APK
