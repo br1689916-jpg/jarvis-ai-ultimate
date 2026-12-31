@@ -18,7 +18,7 @@ android {
 
     defaultConfig {
         applicationId = "com.jarvisai.assistant"
-        minSdk = 26
+        minSdk = 35
         targetSdk = 35
         versionCode = 5
         versionName = "1.2.0"
