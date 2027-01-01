@@ -11,6 +11,7 @@ on:
       - master
       - integration/all-branches-feature-audit
       - ultimate/all-mobile-features
+      - feature/hey-jarvis-screen-assistant
 
 permissions:
   contents: read
