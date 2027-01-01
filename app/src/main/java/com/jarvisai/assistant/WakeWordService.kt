@@ -284,7 +284,13 @@ class WakeWordService : Service() {
             "open", "launch", "start", "kholo", "khol do", "kholna", "chalao",
             "खोलो", "खोल दो", "खोलना", "खोलिए", "चालू करो", "चलाओ", "ओपन"
         )
-        val playQuery = when {
+        // Accept both direct play requests and compound commands such as
+        // "open YouTube and play song of Arijit Singh of Hamari Adhuri Kahani".
+        // YouTube controls the final playback UI; JARVIS opens the matching search.
+        val compoundYouTubePlay = Regex(
+            """(?i)^(?:open\\s+)?youtube(?:\\s+and)?\\s+(?:play|search)(?:\\s+(?:the\\s+)?song)?(?:\\s+of)?\\s+(.+)$"""
+        ).find(q)?.groupValues?.getOrNull(1)?.trim()
+        val playQuery = compoundYouTubePlay ?: when {
             q.startsWith("play ") -> q.removePrefix("play ")
             q.startsWith("youtube par ") -> q.removePrefix("youtube par ")
             q.startsWith("youtube pe ") -> q.removePrefix("youtube pe ")
@@ -294,9 +300,21 @@ class WakeWordService : Service() {
         }.removeSuffix(" on youtube").removeSuffix(" youtube par").removeSuffix(" chalao").removeSuffix(" चलाओ").trim()
         if (playQuery.isNotBlank() && playQuery != "youtube") {
             try {
-                val searchUrl = "https://www.youtube.com/results?search_query=" + android.net.Uri.encode(playQuery)
-                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(searchUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                statusView?.text = "Showing YouTube results for: $playQuery"
+                val searchUri = android.net.Uri.parse(
+                    "https://www.youtube.com/results?search_query=" + android.net.Uri.encode(playQuery)
+                )
+                val youtubeIntent = Intent(Intent.ACTION_VIEW, searchUri)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .setPackage("com.google.android.youtube")
+                val browserFallback = Intent(Intent.ACTION_VIEW, searchUri)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    startActivity(youtubeIntent)
+                } catch (_: Exception) {
+                    startActivity(browserFallback)
+                }
+                statusView?.text = "Opened YouTube search for: $playQuery. Select the matching result to play."
+                tts?.speak("YouTube par $playQuery search kar raha hoon. Sahi result select karke play karein.", TextToSpeech.QUEUE_FLUSH, null, "jarvis-youtube-search")
                 main.postDelayed({ if (active) startDetector() }, 1800)
                 return true
             } catch (e: Exception) {
