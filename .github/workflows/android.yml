@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - main
+      - ultimate/all-mobile-features
   push:
     branches:
       - main
