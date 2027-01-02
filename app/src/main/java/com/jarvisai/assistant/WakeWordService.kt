@@ -288,7 +288,7 @@ class WakeWordService : Service() {
         // "open YouTube and play song of Arijit Singh of Hamari Adhuri Kahani".
         // YouTube controls the final playback UI; JARVIS opens the matching search.
         val compoundYouTubePlay = Regex(
-            """(?i)^(?:open\\s+)?youtube(?:\\s+and)?\\s+(?:play|search)(?:\\s+(?:the\\s+)?song)?(?:\\s+of)?\\s+(.+)$"""
+            """(?i)^(?:open\s+)?youtube(?:\s+and)?\s+(?:play|search)(?:\s+(?:the\s+)?song)?(?:\s+of)?\s+(.+)$"""
         ).find(q)?.groupValues?.getOrNull(1)?.trim()
         val playQuery = compoundYouTubePlay ?: when {
             q.startsWith("play ") -> q.removePrefix("play ")
