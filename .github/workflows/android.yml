@@ -1,6 +1,6 @@
 name: Build JARVIS Android APK
 
-# Rebuild after the Hey JARVIS command parser correction.
+# Build and verify the Hey JARVIS screen assistant changes.
 
 on:
   workflow_dispatch:
