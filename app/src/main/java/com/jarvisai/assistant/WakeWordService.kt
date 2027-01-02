@@ -284,7 +284,13 @@ class WakeWordService : Service() {
             "open", "launch", "start", "kholo", "khol do", "kholna", "chalao",
             "खोलो", "खोल दो", "खोलना", "खोलिए", "चालू करो", "चलाओ", "ओपन"
         )
-        val playQuery = when {
+        // Accept both direct play requests and compound commands such as
+        // "open YouTube and play song of Arijit Singh of Hamari Adhuri Kahani".
+        // YouTube controls the final playback UI; JARVIS opens the matching search.
+        val compoundYouTubePlay = Regex(
+            """(?i)^(?:open\s+)?youtube(?:\s+and)?\s+(?:play|search)(?:\s+(?:the\s+)?song)?(?:\s+of)?\s+(.+)$"""
+        ).find(q)?.groupValues?.getOrNull(1)?.trim()
+        val playQuery = compoundYouTubePlay ?: when {
             q.startsWith("play ") -> q.removePrefix("play ")
             q.startsWith("youtube par ") -> q.removePrefix("youtube par ")
             q.startsWith("youtube pe ") -> q.removePrefix("youtube pe ")
@@ -294,9 +300,21 @@ class WakeWordService : Service() {
         }.removeSuffix(" on youtube").removeSuffix(" youtube par").removeSuffix(" chalao").removeSuffix(" चलाओ").trim()
         if (playQuery.isNotBlank() && playQuery != "youtube") {
             try {
-                val searchUrl = "https://www.youtube.com/results?search_query=" + android.net.Uri.encode(playQuery)
-                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(searchUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                statusView?.text = "Showing YouTube results for: $playQuery"
+                val searchUri = android.net.Uri.parse(
+                    "https://www.youtube.com/results?search_query=" + android.net.Uri.encode(playQuery)
+                )
+                val youtubeIntent = Intent(Intent.ACTION_VIEW, searchUri)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .setPackage("com.google.android.youtube")
+                val browserFallback = Intent(Intent.ACTION_VIEW, searchUri)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    startActivity(youtubeIntent)
+                } catch (_: Exception) {
+                    startActivity(browserFallback)
+                }
+                statusView?.text = "Opened YouTube search for: $playQuery. Select the matching result to play."
+                tts?.speak("YouTube par $playQuery search kar raha hoon. Sahi result select karke play karein.", TextToSpeech.QUEUE_FLUSH, null, "jarvis-youtube-search")
                 main.postDelayed({ if (active) startDetector() }, 1800)
                 return true
             } catch (e: Exception) {
@@ -340,6 +358,23 @@ class WakeWordService : Service() {
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         startActivity(intent)
                         statusView?.text = "Opening " + app.aliases.first()
+                        // If the user chained a safe screen command, forward it after the app has time to render.
+                        val alias = app.aliases.firstOrNull { q.contains(it) }
+                        val task = alias?.let { matched ->
+                            val afterApp = q.substring(q.indexOf(matched) + matched.length)
+                            afterApp.replaceFirst(Regex("^\\s*(?:and|then|aur|phir|और|फिर)\\s*"), "").trim()
+                        }.orEmpty()
+                        if (task.isNotBlank()) {
+                            main.postDelayed({
+                                if (!active) return@postDelayed
+                                val result = JarvisAccessibilityService.instance?.runVoiceCommand(task)
+                                val message = result ?: "App opened. For screen actions, say a visible button name to tap, or 'type' after focusing a normal text field."
+                                statusView?.text = message
+                                tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-follow-up-action")
+                                main.postDelayed({ if (active) startDetector() }, 1800)
+                            }, 2200)
+                            return true
+                        }
                     }
                 } catch (e: Exception) {
                     statusView?.text = "Could not open " + app.aliases.first()

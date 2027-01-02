@@ -1,16 +1,20 @@
 name: Build JARVIS Android APK
 
+# Build and verify the Hey JARVIS screen assistant changes.
+
 on:
   workflow_dispatch:
   pull_request:
     branches:
       - main
+      - ultimate/all-mobile-features
   push:
     branches:
       - main
       - master
       - integration/all-branches-feature-audit
       - ultimate/all-mobile-features
+      - feature/hey-jarvis-screen-assistant
 
 permissions:
   contents: read
