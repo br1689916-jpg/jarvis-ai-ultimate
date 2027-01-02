@@ -358,6 +358,23 @@ class WakeWordService : Service() {
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         startActivity(intent)
                         statusView?.text = "Opening " + app.aliases.first()
+                        // If the user chained a safe screen command, forward it after the app has time to render.
+                        val alias = app.aliases.firstOrNull { q.contains(it) }
+                        val task = alias?.let { matched ->
+                            val afterApp = q.substring(q.indexOf(matched) + matched.length)
+                            afterApp.replaceFirst(Regex("^\\s*(?:and|then|aur|phir|और|फिर)\\s*"), "").trim()
+                        }.orEmpty()
+                        if (task.isNotBlank()) {
+                            main.postDelayed({
+                                if (!active) return@postDelayed
+                                val result = JarvisAccessibilityService.instance?.runVoiceCommand(task)
+                                val message = result ?: "App opened. For screen actions, say a visible button name to tap, or 'type' after focusing a normal text field."
+                                statusView?.text = message
+                                tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-follow-up-action")
+                                main.postDelayed({ if (active) startDetector() }, 1800)
+                            }, 2200)
+                            return true
+                        }
                     }
                 } catch (e: Exception) {
                     statusView?.text = "Could not open " + app.aliases.first()
